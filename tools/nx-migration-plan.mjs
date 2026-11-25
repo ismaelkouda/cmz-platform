@@ -11,10 +11,8 @@ import {
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { parse as parseYaml } from 'yaml';
-import {
-    nxFollowupErrors,
-    nxQualificationErrors,
-} from './check-workflow-privileges.mjs';
+import { nxFollowupErrors } from './check-workflow-privileges.mjs';
+import { nxQualificationErrors } from './nx-migration-qualification-guard.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
