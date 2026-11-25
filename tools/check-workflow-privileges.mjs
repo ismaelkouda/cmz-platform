@@ -14,7 +14,9 @@
  *   1. événements : un workflow ne se déclenche que sur `REVIEWED_EVENTS`.
  *      Les règles suivantes ne valent que pour eux : sous
  *      `pull_request_target` ou `workflow_run`, `github.ref` désigne `main`
- *      alors que le code exécuté peut venir d'une PR ;
+ *      alors que le code exécuté peut venir d'une PR. Seule exception,
+ *      `workflow_run` dans les fichiers de `WORKFLOW_RUN_CONTRACTS`, dont
+ *      chacun doit égaler exactement son contrat ;
  *   2. jeton : soit un bloc `permissions` racine sans écriture, soit un bloc
  *      `permissions` sur chaque job ;
  *   3. écritures : une permission `write` de job figure dans
@@ -58,6 +60,11 @@ import { fileURLToPath } from 'node:url';
 
 import { parse as parseYaml } from 'yaml';
 import { workflowAuditViolations } from './audit-exceptions.mjs';
+import {
+    exactContractErrors,
+    rerunWorkflowErrors,
+} from './macos-runner-rerun-workflow.mjs';
+import { alignmentWorkflow } from './runtime-version-workflow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TRUSTED_REF = "github.ref == 'refs/heads/main'";
@@ -68,6 +75,20 @@ export const REVIEWED_EVENTS = [
     'schedule',
     'workflow_dispatch',
 ];
+
+// `workflow_run` : admis fichier par fichier, sous un contrat d'égalité
+// exacte. Une entrée sans contrat ne peut pas exister.
+export const WORKFLOW_RUN_CONTRACTS = {
+    'macos-runner-rerun.yml': rerunWorkflowErrors,
+    'runtime-version-alignment.yml': (file, workflow) =>
+        exactContractErrors(
+            file,
+            workflow,
+            alignmentWorkflow(),
+            'alignmentWorkflow()'
+        ),
+};
+export const WORKFLOW_RUN_FILES = Object.keys(WORKFLOW_RUN_CONTRACTS);
 
 // Écritures de job acceptées. Toute autre écriture échoue : l'ajouter ici est
 // une décision relue, pas un effet de bord.
@@ -89,6 +110,10 @@ export const ALLOWED_JOB_WRITES = {
     'security-overrides-repair.yml': {
         events: ['schedule', 'workflow_dispatch'],
         jobs: { publish: ['actions', 'contents', 'pull-requests'] },
+    },
+    'macos-runner-rerun.yml': {
+        events: ['workflow_run'],
+        jobs: { rerun: ['actions'] },
     },
 };
 
@@ -236,10 +261,7 @@ export function eventViolations(file, workflow) {
         .filter(
             (event) =>
                 !REVIEWED_EVENTS.includes(event) &&
-                !(
-                    file === 'runtime-version-alignment.yml' &&
-                    event === 'workflow_run'
-                )
+                !(WORKFLOW_RUN_FILES.includes(file) && event === 'workflow_run')
         )
         .map(
             (event) =>
@@ -458,6 +480,9 @@ export function checkWorkflows(
                 ...permissionViolations(file, workflow, writes),
                 ...secretViolations(file, workflow, handovers),
                 ...workflowAuditViolations(file, workflow),
+                ...(Object.hasOwn(WORKFLOW_RUN_CONTRACTS, file)
+                    ? WORKFLOW_RUN_CONTRACTS[file](file, workflow)
+                    : []),
             ];
         }),
         ...cited
