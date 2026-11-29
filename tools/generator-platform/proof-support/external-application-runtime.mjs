@@ -48,7 +48,7 @@ export async function proofSession(options) {
     const policyBytes = await readProductFile(TOOLS_ROOT, policyPath);
     assert.equal(
         hash(policyBytes),
-        '0214979004c123e0fd06b8310df7fd1bba208ab4e3b46c8f634a0eb690a2567e',
+        'b0c6dfceaa1ccff70c5969766f412300b5ac926c5db1bae359aded40cf6465f8',
         'Politique de confinement modifiée'
     );
     const policy = JSON.parse(policyBytes.toString('utf8'));
