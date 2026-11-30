@@ -12,13 +12,19 @@ import {
 import { createHash } from 'node:crypto';
 import { parse as parseYaml } from 'yaml';
 import {
+    PLAN_CONDITION,
     nxFollowupErrors,
     nxQualificationErrors,
 } from './check-workflow-privileges.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { stripVTControlCharacters } from 'node:util';
+import {
+    migrationOutcome,
+    parseMigrationEnd,
+} from './nx-migration-outcome.mjs';
 import semver from 'semver';
+
+export { migrationOutcome, parseMigrationEnd };
 
 export function parseSelectors(raw) {
     const selectors = JSON.parse(raw);
@@ -106,7 +112,7 @@ export function workflowSelectors(workflow) {
     const job = workflow?.jobs?.plan;
     const step = job?.steps?.find((s) => s.id === 'plan');
     if (
-        job?.if !== "inputs.mode != 'qualification'" ||
+        job?.if !== PLAN_CONDITION ||
         step?.if !== undefined ||
         step?.env?.NX_MIGRATION_SELECTORS !== undefined ||
         job?.env?.NX_MIGRATION_SELECTORS !== undefined ||
@@ -231,6 +237,23 @@ export function nxWorkflowErrors(workflow) {
         ownPaths.some((p) => !paths.includes(p))
     )
         errors.push('bootstrap limité aux fichiers propres du workflow');
+    const fixtures = workflow.jobs?.fixtures;
+    const fixtureRuns = (fixtures?.steps ?? []).map((s) => s.run ?? '');
+    if (
+        fixtures?.if !== "github.event_name == 'pull_request'" ||
+        fixtures?.needs !== undefined ||
+        fixtures?.permissions !== undefined ||
+        !fixtureRuns.includes(
+            'node --test tools/nx-migration-plan.test.mjs tools/nx-migration-outcome.test.mjs'
+        ) ||
+        /nx migrate|nx-migration-plan\.mjs\s+plan|REQUESTED_TARGET|registry/.test(
+            fixtureRuns.join('\n')
+        ) ||
+        workflow.jobs?.plan?.if !== PLAN_CONDITION
+    )
+        errors.push(
+            'PR non hermétique : calcul vivant sur pull_request ou fixtures absentes'
+        );
     const publisher = workflow.jobs?.publish;
     if (
         publisher?.if !== PUBLISH_CONDITION ||
@@ -355,78 +378,6 @@ export function nxWorkflowErrors(workflow) {
     return [...errors, ...outcomeWorkflowErrors(workflow)];
 }
 
-// Un diagnostic n'est jamais un candidat publiable. Les commandes Git/Nx restent
-// dans le YAML ; ce module ne lit/copie que leurs pièces et leurs états.
-export function migrationOutcome(raw, exitCode, plan) {
-    const log = stripVTControlCharacters(raw);
-    if (exitCode !== 0 || !Array.isArray(plan.migrations))
-        throw new Error('fin Nx ou plan invalide');
-    try {
-        if (
-            !log.includes(
-                "Successfully finished running migrations from 'migrations.json'."
-            ) &&
-            !log.includes(
-                "No changes were made from running 'migrations.json'."
-            )
-        )
-            throw new Error('fin native non reconnue');
-        assertMigrationComplete(log);
-        return { state: 'ready', pending: [] };
-    } catch {
-        /* Examiner séparément la seule fin différée reconnue. */
-    }
-    if (
-        !log.includes(
-            "Successfully finished running migrations from 'migrations.json'."
-        ) ||
-        /Working-tree state retained|Next steps for the AI agent|prompt migrations? deferred/.test(
-            log
-        )
-    )
-        throw new Error('fin native différée non reconnue');
-    const notes = log.split(
-        'Some migrations have additional information, see below.'
-    );
-    if (notes.length !== 2) throw new Error('notes Nx ambiguës');
-    const lines = notes[1]
-        .trim()
-        .split('\n')
-        .map((l) => l.trim())
-        .filter(Boolean);
-    if (
-        lines.shift() !==
-        '- Some prompt migrations were skipped. Review and apply each of the following prompt files to the workspace, in the listed order:'
-    )
-        throw new Error('instructions Nx non reconnues');
-    const paths = lines.map((l) => {
-        if (!l.startsWith('- tools/ai-migrations/'))
-            throw new Error('note Nx supplémentaire');
-        return l.slice(2);
-    });
-    const tally = [...log.matchAll(/\b(\d+) prompt migrations? skipped\b/g)];
-    const pending = paths.flatMap((path) =>
-        plan.migrations.filter((m) => m.prompt === path)
-    );
-    if (
-        !paths.length ||
-        new Set(paths).size !== paths.length ||
-        tally.length !== 1 ||
-        Number(tally[0][1]) !== pending.length ||
-        paths.some((path) => !pending.some((m) => m.prompt === path))
-    )
-        throw new Error('plan et prompts différés incohérents');
-    return {
-        state: 'action-required',
-        pending: pending.map((m) => {
-            const remaining = { ...m };
-            delete remaining.implementation;
-            delete remaining.factory;
-            return remaining;
-        }),
-    };
-}
-
 function piece(root, path) {
     if (lstatSync(root).isSymbolicLink() || !lstatSync(root).isDirectory())
         throw new Error('racine de pièce liée ou non répertoire');
@@ -510,6 +461,7 @@ function resultPaths(state, plan) {
     const paths = [
         'migrations.generated.json',
         'migrations.remaining.json',
+        'migration-state.json',
         'run-migrations.txt',
         'partial.diff',
         ...prompts(plan),
@@ -574,6 +526,8 @@ export function aggregateMigrationResults(root, systems, env = process.env) {
         );
         if (
             outcome.state !== result.state ||
+            JSON.stringify(json(dir, 'migration-state.json')) !==
+                JSON.stringify(outcome) ||
             JSON.stringify(json(dir, 'migrations.remaining.json')) !==
                 JSON.stringify({ migrations: outcome.pending })
         )
@@ -585,6 +539,29 @@ export function aggregateMigrationResults(root, systems, env = process.env) {
         return result.state;
     });
     return states.every((s) => s === 'ready') ? 'ready' : 'action-required';
+}
+
+// Les notes libres de Nx vont au résumé de l'étape `assess` (jamais au corps
+// d'une issue, que la garde `nxFollowupErrors` borne à un texte fixe). Elles
+// sont indentées comme un bloc de code Markdown et plafonnées.
+export function notesSummary(root, systems, env = process.env) {
+    const lines = [];
+    for (const system of systems) {
+        const dir = join(
+            root,
+            `nx-migration-${system}-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}`
+        );
+        const state = json(dir, 'migration-state.json');
+        lines.push(
+            `${system} : forme ${state.form}, ${state.pending.length} prompt(s) différé(s), ${state.notes.length} note(s) Nx.`
+        );
+        for (const note of state.notes)
+            for (const line of String(note).slice(0, 2000).split('\n'))
+                lines.push(
+                    `    ${[...line].filter((c) => c >= ' ' || c === '\t').join('')}`
+                );
+    }
+    return `${lines.join('\n')}\n`;
 }
 
 function outcomeWorkflowErrors(workflow) {
@@ -644,17 +621,19 @@ function outcomeWorkflowErrors(workflow) {
 }
 
 export function assertMigrationComplete(raw) {
-    const log = stripVTControlCharacters(raw);
-    if (
-        !log.includes('This workspace is up to date!') ||
-        /Some migrations have additional information|Next steps for the AI agent|Working-tree state retained/.test(
-            log
-        )
-    ) {
+    let form;
+    try {
+        ({ form } = parseMigrationEnd(raw));
+    } catch (error) {
         throw new Error(
-            'instructions Nx restantes ou fin native non reconnue ; conserver migrations.json et le journal'
+            `instructions Nx restantes ou fin native non reconnue (${error.message}) ; conserver migrations.json et le journal`,
+            { cause: error }
         );
     }
+    if (form !== 'F1')
+        throw new Error(
+            `instructions Nx restantes ou fin native non reconnue (${form}) ; conserver migrations.json et le journal`
+        );
 }
 
 export function assertMigrateHelp(help) {
@@ -752,7 +731,11 @@ async function main(args) {
                 process.env.GITHUB_STEP_SUMMARY,
                 `Migration Nx ${process.env.TARGET} : **${state}** sur Linux et macOS.\n` +
                     (state === 'action-required'
-                        ? 'Instructions restantes conservées dans les deux artefacts. Aucune promotion ni publication acquise.\n'
+                        ? 'Instructions restantes conservées dans les deux artefacts. Aucune promotion ni publication acquise.\n\n' +
+                          notesSummary(
+                              rest[0],
+                              workflow.jobs.calculate.strategy.matrix.os
+                          )
                         : 'Deux calculs et promotions complets ; candidat Linux publiable depuis main seulement.\n')
             );
     } else if (command === 'complete' && rest.length === 1) {

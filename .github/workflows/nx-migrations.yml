@@ -41,8 +41,11 @@ env:
   NX_INTERACTIVE: 'false'
 
 jobs:
+  # Sur une PR, aucun calcul « dernière version » : la CI de l'outil est
+  # hermétique (job `fixtures`). Le calcul vivant reste au planifié et au
+  # dispatch, où seul le résultat d'un journal réel compte.
   plan:
-    if: inputs.mode != 'qualification'
+    if: github.event_name != 'pull_request' && inputs.mode != 'qualification'
     name: Cible stable et famille réellement migrée
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -77,6 +80,38 @@ jobs:
         env:
           REQUESTED_TARGET: ${{ inputs.target }}
         run: node tools/nx-migration-plan.mjs plan --selectors "$NX_MIGRATION_SELECTORS"
+
+  fixtures:
+    if: github.event_name == 'pull_request'
+    name: Grammaire de fin Nx sur journaux réels (PR hermétique)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Verify node runtime against source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v$(cat .nvmrc)"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Verify bun runtime against source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v$(cat .nvmrc)"
+          expected="$(node -p 'require("./package.json").packageManager.slice(4)')"
+          test "$(bun --version)" = "$expected"
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Fixtures réelles, formes fautives et gardes du workflow
+        run: node --test tools/nx-migration-plan.test.mjs tools/nx-migration-outcome.test.mjs
 
   calculate:
     name: Migration et trois promotions (${{ matrix.os }})
@@ -325,7 +360,7 @@ jobs:
     env:
       TARGET: ${{ needs.plan.outputs.target }}
     steps:
-      - name: Ouvrir ou actualiser une seule issue par cible
+      - name: Ouvrir ou actualiser UNE issue de suivi pour la famille Nx
         id: followup
         shell: bash
         env:
@@ -333,10 +368,11 @@ jobs:
         run: |
           [[ "$TARGET" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           title="Nx $TARGET — instructions de migration à traiter"
-          issues="$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --search "in:title Nx $TARGET" --limit 100 --json number,title,state)"
-          matches="$(printf '%s' "$issues" | jq --arg title "$title" '[.[] | select(.title == $title)]')"
-          count="$(printf '%s' "$matches" | jq length)"
-          test "$count" -le 1
+          family='^Nx [0-9]+\.[0-9]+\.[0-9]+ — instructions de migration à traiter$'
+          issues="$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --search "in:title instructions de migration à traiter" --limit 100 --json number,title,state)"
+          opened="$(printf '%s' "$issues" | jq --arg re "$family" '[.[] | select(.state == "OPEN" and (.title | test($re)))]')"
+          closed="$(printf '%s' "$issues" | jq --arg title "$title" '[.[] | select(.state == "CLOSED" and .title == $title)]')"
+          test "$(printf '%s' "$opened" | jq length)" -le 1
           body="$RUNNER_TEMP/nx-followup.md"
           cat > "$body" <<EOF
           Le calcul natif vers Nx $TARGET attend des instructions de migration.
@@ -345,20 +381,25 @@ jobs:
           Tentative : $GITHUB_RUN_ATTEMPT. Aucun candidat qualifié ou publié.
           Les artefacts contiennent le plan restant de phases prompt seulement,
           les instructions originales, les journaux et le diff avec les nouveaux fichiers.
+          Les notes libres de Nx sont dans migration-state.json et dans le résumé du run.
           Reprendre depuis leur base exacte, appliquer les instructions et valider
           le graphe, les tâches et les trois promotions avant toute publication.
           Cette cible Nx et la délégation Dependabot ne sont pas acquises par cette attente.
+          Une seule issue de suivi reste ouverte : elle change de cible au lieu de s'accumuler.
 
           Refs #310
           EOF
-          if test "$count" -eq 0; then
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body" --label couloir:entretien --assignee ismaelkouda
-          else
-            number="$(printf '%s' "$matches" | jq -r '.[0].number')"
+          if test "$(printf '%s' "$opened" | jq length)" -eq 1; then
+            number="$(printf '%s' "$opened" | jq -r '.[0].number')"
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body"
+          elif test "$(printf '%s' "$closed" | jq length)" -gt 1; then
+            exit 1
+          elif test "$(printf '%s' "$closed" | jq length)" -eq 1; then
+            number="$(printf '%s' "$closed" | jq -r '.[0].number')"
             gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
-            if test "$(printf '%s' "$matches" | jq -r '.[0].state')" = CLOSED; then
-              gh issue reopen "$number" --repo "$GITHUB_REPOSITORY"
-            fi
+            gh issue reopen "$number" --repo "$GITHUB_REPOSITORY"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body" --label couloir:entretien --assignee ismaelkouda
           fi
 
   publish:

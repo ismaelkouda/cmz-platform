@@ -1,0 +1,97 @@
+
+[7m[1m[36m NX [39m[22m[27m  Running migrations from 'migrations.json'
+
+Running the following migrations:
+- nx: 24-1-0-replace-powerpack-conformance — Replaces @nx/powerpack-conformance with @nx/conformance, which nx conformance now loads. Rewrites its rule specifiers, executors and imports, points ensure-owners at @nx/owners, and adds esbuild for the bundle-rules executor.
+- @nx/js: update-24-1-0-replace-babel-class-properties-loose — Replaces the removed `classProperties.loose` option with `loose` for the `@nx/js/babel`, `@nx/react/babel` and `@nx/web/babel` presets in JSON babel config files.
+- @nx/eslint: update-24-1-0-add-directive-checks-rule — Adds the `@nx/directive-checks` rule to the root ESLint config that project configs extend, in workspaces whose files use the `@nx-depends-on` or `@nx-ignore-server-inputs` directives.
+- @nx/js: update-24-1-0-add-verdaccio-jwt-security — Enables JWT API tokens in Verdaccio config files used by `@nx/js:verdaccio` targets, so Verdaccio 7+ accepts the placeholder npm auth token that Nx sets for the local registry.
+- @nx/eslint: update-24-1-0-migrate-to-eslint-v10 — Prepare the workspace for ESLint v10: convert eslintrc configs to flat config, since v10 removed the eslintrc format, and replace the ESLint plugins that have no v10 release.
+- @nx/js: update-24-1-0-add-bun-prune-lockfile-cache-config — Add the patches and local_path_modules paths to the outputs of @nx/js:prune-lockfile targets that declare a bun.lock or bun.lockb output (adding bun.lock next to a bun.lockb one), and the workspace root package.json to their inputs, so a cache replay restores the bun patch files and vendored local-path dependencies the executor now emits, and a change to the root trustedDependencies does not replay a stale output.
+- @nx/js: update-24-1-0-add-bun-deploy-output-cache-inputs — Add the trustedDependencies and patchedDependencies fields of the root package.json to the inputs of build targets that emit the pruned Bun deploy output (esbuild with generatePackageJson, tsc and swc with generateLockfile, and project or targetDefaults entries replacing the inputs of inferred webpack and rspack builds) in workspaces on bun.lock or the binary bun.lockb, so removing a package from trustedDependencies does not replay a cached output that still trusts it.
+- @nx/angular: update-24-1-0-remove-rspack-ssr-dev-server-targets — Removes the `@angular-devkit/build-angular:ssr-dev-server` targets of Rspack projects whose `serverTarget` values all name missing targets. Those targets can't run.
+
+── Migration 1 of 8 · nx:24-1-0-replace-powerpack-conformance ───────────
+[2m→ Running generator…[22m
+Ran 24-1-0-replace-powerpack-conformance from nx
+  Replaces @nx/powerpack-conformance with @nx/conformance, which nx conformance now loads. Rewrites its rule specifiers, executors and imports, points ensure-owners at @nx/owners, and adds esbuild for the bundle-rules executor.
+
+No changes were made
+
+
+── Migration 2 of 8 · @nx/js:update-24-1-0-replace-babel-class-properties-loose ───
+[2m→ Running generator…[22m
+Ran update-24-1-0-replace-babel-class-properties-loose from @nx/js
+  Replaces the removed `classProperties.loose` option with `loose` for the `@nx/js/babel`, `@nx/react/babel` and `@nx/web/babel` presets in JSON babel config files.
+
+No changes were made
+
+
+── Migration 3 of 8 · @nx/eslint:update-24-1-0-add-directive-checks-rule ───
+[2m→ Running generator…[22m
+Ran update-24-1-0-add-directive-checks-rule from @nx/eslint
+  Adds the `@nx/directive-checks` rule to the root ESLint config that project configs extend, in workspaces whose files use the `@nx-depends-on` or `@nx-ignore-server-inputs` directives.
+
+No changes were made
+
+
+── Migration 4 of 8 · @nx/js:update-24-1-0-add-verdaccio-jwt-security ───
+[2m→ Running generator…[22m
+Ran update-24-1-0-add-verdaccio-jwt-security from @nx/js
+  Enables JWT API tokens in Verdaccio config files used by `@nx/js:verdaccio` targets, so Verdaccio 7+ accepts the placeholder npm auth token that Nx sets for the local registry.
+
+No changes were made
+
+
+── Migration 5 of 8 · @nx/eslint:update-24-1-0-migrate-to-eslint-v10 ────
+[2m→ Running generator…[22m
+Ran update-24-1-0-migrate-to-eslint-v10 from @nx/eslint
+  Prepare the workspace for ESLint v10: convert eslintrc configs to flat config, since v10 removed the eslintrc format, and replace the ESLint plugins that have no v10 release.
+
+Changes:
+  [37mUPDATE[39m package.json
+
+[2m↷ Prompt phase skipped — agentic flow disabled. Listed in next steps.[22m
+
+── Migration 6 of 8 · @nx/js:update-24-1-0-add-bun-prune-lockfile-cache-config ───
+[2m→ Running generator…[22m
+Ran update-24-1-0-add-bun-prune-lockfile-cache-config from @nx/js
+  Add the patches and local_path_modules paths to the outputs of @nx/js:prune-lockfile targets that declare a bun.lock or bun.lockb output (adding bun.lock next to a bun.lockb one), and the workspace root package.json to their inputs, so a cache replay restores the bun patch files and vendored local-path dependencies the executor now emits, and a change to the root trustedDependencies does not replay a stale output.
+
+No changes were made
+
+
+── Migration 7 of 8 · @nx/js:update-24-1-0-add-bun-deploy-output-cache-inputs ───
+[2m→ Running generator…[22m
+Ran update-24-1-0-add-bun-deploy-output-cache-inputs from @nx/js
+  Add the trustedDependencies and patchedDependencies fields of the root package.json to the inputs of build targets that emit the pruned Bun deploy output (esbuild with generatePackageJson, tsc and swc with generateLockfile, and project or targetDefaults entries replacing the inputs of inferred webpack and rspack builds) in workspaces on bun.lock or the binary bun.lockb, so removing a package from trustedDependencies does not replay a cached output that still trusts it.
+
+No changes were made
+
+
+── Migration 8 of 8 · @nx/angular:update-24-1-0-remove-rspack-ssr-dev-server-targets ───
+[2m→ Running generator…[22m
+Ran update-24-1-0-remove-rspack-ssr-dev-server-targets from @nx/angular
+  Removes the `@angular-devkit/build-angular:ssr-dev-server` targets of Rspack projects whose `serverTarget` values all name missing targets. Those targets can't run.
+
+No changes were made
+
+
+
+[7m[1m[33m NX [39m[22m[27m  [33mMigrations updated your dependencies, but the install was skipped[39m
+
+Run "bun install" to install the updated dependencies.
+
+
+[7m[1m[32m NX [39m[22m[27m  [32mSuccessfully finished running migrations from 'migrations.json'.[39m
+
+7 migrations applied, 0 commits created, 1 prompt migration skipped.
+
+
+[7m[1m[36m NX [39m[22m[27m  Some migrations have additional information, see below.
+
+- Some prompt migrations were skipped. Review and apply each of the following prompt files to the workspace, in the listed order:
+  - tools/ai-migrations/@nx/eslint/24.1.0/finish-eslint-v10-migration.md
+- Updated the ESLint plugins for v10: removed eslint-plugin-import, eslint-plugin-jsx-a11y, eslint-plugin-react (no ESLint v10 release) and installed eslint-plugin-import-x in place of eslint-plugin-import. Re-run lint to confirm the rule set still matches your expectations.
+- Run lint to find the directive comments that still name a rule from a removed plugin. For files no lint target covers, search for "react/", "jsx-a11y/" and "import/" in directive comments, and confirm each hit with "npx eslint <file>" before editing it.
+
