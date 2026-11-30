@@ -111,7 +111,7 @@ jobs:
           test "$(bun --version)" = "$expected"
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Fixtures réelles, formes fautives et gardes du workflow
-        run: node --test tools/nx-migration-plan.test.mjs tools/nx-migration-outcome.test.mjs
+        run: node --test tools/nx-migration-plan.test.mjs tools/nx-migration-outcome.test.mjs tools/nx-migration-followup.test.mjs
 
   calculate:
     name: Migration et trois promotions (${{ matrix.os }})
@@ -196,11 +196,14 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
           node tools/nx-migration-plan.mjs installed "$TARGET"
           test -f migrations.json
-          if bunx nx migrate --runMigrations=migrations.json --skipInstall --agentic=false 2>&1 | tee "$RUNNER_TEMP/nx-result/run-migrations.txt"; then
+          # Le journal est écrit dans un FICHIER (écriture synchrone), jamais
+          # par un tube lent qui peut le tronquer, puis affiché.
+          if bunx nx migrate --runMigrations=migrations.json --skipInstall --agentic=false > "$RUNNER_TEMP/nx-result/run-migrations.txt" 2>&1; then
             migration_exit=0
           else
             migration_exit=$?
           fi
+          cat "$RUNNER_TEMP/nx-result/run-migrations.txt"
           state="$(node tools/nx-migration-plan.mjs outcome "$RUNNER_TEMP/nx-result" "$migration_exit")"
           if test "$state" = action-required; then exit 0; fi
           rm migrations.json
@@ -366,13 +369,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$TARGET" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if ! [[ "$TARGET" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then exit 1; fi
           title="Nx $TARGET — instructions de migration à traiter"
           family='^Nx [0-9]+\.[0-9]+\.[0-9]+ — instructions de migration à traiter$'
-          issues="$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --search "in:title instructions de migration à traiter" --limit 100 --json number,title,state)"
+          # Seules les issues de l'automate (auteur ET étiquette) sont retenues :
+          # le dépôt est public, une issue d'un tiers n'est jamais adoptée.
+          issues="$(gh issue list --repo "$GITHUB_REPOSITORY" --author app/github-actions --label couloir:entretien --state all --search "in:title instructions de migration à traiter" --limit 100 --json number,title,state)"
           opened="$(printf '%s' "$issues" | jq --arg re "$family" '[.[] | select(.state == "OPEN" and (.title | test($re)))]')"
-          closed="$(printf '%s' "$issues" | jq --arg title "$title" '[.[] | select(.state == "CLOSED" and .title == $title)]')"
+          same="$(printf '%s' "$issues" | jq --arg title "$title" '[.[] | select(.title == $title)]')"
           test "$(printf '%s' "$opened" | jq length)" -le 1
+          test "$(printf '%s' "$same" | jq length)" -le 1
           body="$RUNNER_TEMP/nx-followup.md"
           cat > "$body" <<EOF
           Le calcul natif vers Nx $TARGET attend des instructions de migration.
@@ -389,15 +395,19 @@ jobs:
 
           Refs #310
           EOF
-          if test "$(printf '%s' "$opened" | jq length)" -eq 1; then
+          if test "$(printf '%s' "$same" | jq length)" -eq 1; then
+            number="$(printf '%s' "$same" | jq -r '.[0].number')"
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+            if test "$(printf '%s' "$same" | jq -r '.[0].state')" = CLOSED; then
+              gh issue reopen "$number" --repo "$GITHUB_REPOSITORY"
+            fi
+            # Une autre issue ouverte de la famille est remplacée, pas renommée en homonyme.
+            for other in $(printf '%s' "$opened" | jq -r --argjson keep "$number" '.[] | select(.number != $keep) | .number'); do
+              gh issue close "$other" --repo "$GITHUB_REPOSITORY" --comment "Remplacée par #$number."
+            done
+          elif test "$(printf '%s' "$opened" | jq length)" -eq 1; then
             number="$(printf '%s' "$opened" | jq -r '.[0].number')"
             gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body"
-          elif test "$(printf '%s' "$closed" | jq length)" -gt 1; then
-            exit 1
-          elif test "$(printf '%s' "$closed" | jq length)" -eq 1; then
-            number="$(printf '%s' "$closed" | jq -r '.[0].number')"
-            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
-            gh issue reopen "$number" --repo "$GITHUB_REPOSITORY"
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body" --label couloir:entretien --assignee ismaelkouda
           fi

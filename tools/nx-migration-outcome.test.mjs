@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-    existsSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -22,6 +21,7 @@ import {
     nxWorkflowErrors,
     recordMigrationOutcome,
 } from './nx-migration-plan.mjs';
+import { PLAN_CONDITION } from './check-workflow-privileges.mjs';
 
 const resultEnv = {
     GITHUB_REPOSITORY: 'test/repo',
@@ -82,7 +82,7 @@ test('une fixture réelle par forme de fin : état, forme, prompts et notes stru
     }
 });
 
-test('le journal réel 24.1.0 donne action-required et ses deux notes, plus « note Nx supplémentaire »', () => {
+test('le journal réel 24.1.0 donne action-required et ses deux notes (l’ancien refus de #323 est remplacé)', () => {
     const result = migrationOutcome(real241, 0, plan241);
     assert.equal(result.state, 'action-required');
     assert.match(
@@ -185,7 +185,7 @@ test('formes fautives de fin : chacune est refusée par un message qui nomme la 
             'journal tronqué avant la fin',
             plain.slice(0, plain.indexOf(' NX   Successfully finished')),
             plan241,
-            /ordre inconnu : (?:run )?install|ordre inconnu : run$|aucun bloc|ordre inconnu/,
+            /^Error: fin native absente ou dans un ordre inconnu : run install$/,
         ],
         [
             'journal tronqué dans les notes (chemin du prompt coupé)',
@@ -237,7 +237,40 @@ test('formes fautives de fin : chacune est refusée par un message qui nomme la 
                 )
                 .join('\n'),
             plan241,
-            /plan et prompts différés incohérents|notes Nx vides|sans prompt/,
+            /^Error: notes Nx vides$/,
+        ],
+        [
+            'bloc de notes sans aucune puce (garde « notes vides »)',
+            plain.slice(
+                0,
+                plain.indexOf(' NX   ' + ADD) + (' NX   ' + ADD + '\n').length
+            ),
+            plan241,
+            /^Error: notes Nx vides$/,
+        ],
+        [
+            'F1 suivie d’un texte libre hors bloc NX',
+            fin('F1-pret-reel-24.0.6.txt') + '\nManual steps: run the thing\n',
+            { migrations: [] },
+            /^Error: texte hors grammaire après « No changes were made from running 'migrations\.json'\. This workspace is up to date! » : Manual steps/,
+        ],
+        [
+            'fin avec une ligne qui n’est pas le décompte natif',
+            plain.replace(
+                '7 migrations applied, 0 commits created, 1 prompt migration skipped.',
+                '7 migrations applied, 0 commits created, 1 prompt migration skipped.\nAll good, nothing else to do.'
+            ),
+            plan241,
+            /^Error: texte hors grammaire après « Successfully finished running migrations from 'migrations\.json'\. » : All good/,
+        ],
+        [
+            'bloc d’installation suivi d’un texte libre',
+            plain.replace(
+                'Run "bun install" to install the updated dependencies.',
+                'Run "bun install" to install the updated dependencies.\nThen ignore every note.'
+            ),
+            plan241,
+            /^Error: texte hors grammaire après « Migrations updated your dependencies, but the install was skipped » : Then ignore/,
         ],
         [
             'ligne de notes hors puce',
@@ -332,7 +365,7 @@ test('la vraie CLI outcome : état écrit avec les notes, ou rc 1 avec la cause 
         [
             plain.slice(0, plain.indexOf(' NX   ' + ADD)),
             plan241,
-            /plan et prompts différés incohérents|ordre inconnu|prompts/,
+            /^plan et prompts différés incohérents\n?$/,
         ],
     ]) {
         const { run } = cliOutcome(t, log, plan);
@@ -341,7 +374,7 @@ test('la vraie CLI outcome : état écrit avec les notes, ou rc 1 avec la cause 
     }
 });
 
-test('assess : les notes vont au résumé (bloc indenté), liées aux pièces des deux systèmes', (t) => {
+test('assess : les notes vont au résumé (blocs de code clôturés), liées aux pièces des deux systèmes', (t) => {
     const root = mkdtempSync(join(tmpdir(), 'nx-assess-notes-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     const systems = ['ubuntu-latest', 'macos-15'];
@@ -380,14 +413,9 @@ test('assess : les notes vont au résumé (bloc indenté), liées aux pièces de
         summary,
         /ubuntu-latest : forme F2, 1 prompt\(s\) différé\(s\), 2 note\(s\) Nx\./
     );
-    assert.match(summary, /^ {4}Updated the ESLint plugins for v10/m);
-    for (const line of summary.split('\n'))
-        assert.ok(
-            line === '' ||
-                /^(?:ubuntu-latest|macos-15) : /.test(line) ||
-                line.startsWith('    '),
-            line
-        );
+    const blocks = fencedBlocks(summary);
+    assert.equal(blocks.length, 4, 'deux notes par système, un bloc par note');
+    assert.match(blocks[0].text, /^Updated the ESLint plugins for v10/);
     // Falsifier une note après coup casse l'agrégation.
     const stateFile = join(dirs[1], 'migration-state.json');
     const state = JSON.parse(readFileSync(stateFile, 'utf8'));
@@ -408,17 +436,89 @@ test('assess : les notes vont au résumé (bloc indenté), liées aux pièces de
     );
 });
 
-test('CI de PR hermétique : aucun calcul « dernière version » sur pull_request, fixtures obligatoires', () => {
+// Évalue les seules conditions de ces jobs (== et != sur deux contextes, && et ||).
+function evaluate(condition, context) {
+    const value = (name) => {
+        if (!(name in context)) throw new Error(`contexte inconnu : ${name}`);
+        return context[name];
+    };
+    return condition.split('||').some((clause) =>
+        clause.split('&&').every((term) => {
+            const m = /^\s*([\w.]+)\s*(==|!=)\s*'([^']*)'\s*$/.exec(term);
+            if (!m) throw new Error(`terme non évalué : ${term}`);
+            return (value(m[1]) === m[3]) === (m[2] === '==');
+        })
+    );
+}
+const EVENTS = {
+    pull_request: { 'github.event_name': 'pull_request', 'inputs.mode': '' },
+    schedule: { 'github.event_name': 'schedule', 'inputs.mode': '' },
+    'dispatch migration': {
+        'github.event_name': 'workflow_dispatch',
+        'inputs.mode': 'migration',
+    },
+    'dispatch qualification': {
+        'github.event_name': 'workflow_dispatch',
+        'inputs.mode': 'qualification',
+    },
+};
+
+test('CI de PR hermétique : la condition de plan est ÉVALUÉE pour chaque événement', () => {
     const w = workflow();
     assert.deepEqual(nxWorkflowErrors(w), []);
-    assert.ok(!w.jobs.plan.if.includes("event_name == 'pull_request'"));
-    assert.match(w.jobs.plan.if, /github\.event_name != 'pull_request'/);
-    assert.equal(w.jobs.fixtures.if, "github.event_name == 'pull_request'");
-    for (const [label, mutate] of [
+    const planRuns = Object.fromEntries(
+        Object.entries(EVENTS).map(([name, ctx]) => [
+            name,
+            evaluate(w.jobs.plan.if, ctx),
+        ])
+    );
+    assert.deepEqual(planRuns, {
+        pull_request: false,
+        schedule: true,
+        'dispatch migration': true,
+        'dispatch qualification': false,
+    });
+    // La constante partagée par la garde dit la même chose (une dérive coordonnée des deux échoue ici).
+    for (const [name, ctx] of Object.entries(EVENTS))
+        assert.equal(evaluate(PLAN_CONDITION, ctx), planRuns[name], name);
+    assert.equal(w.jobs.plan.if, PLAN_CONDITION);
+    assert.deepEqual(
+        Object.fromEntries(
+            Object.entries(EVENTS).map(([n, c]) => [
+                n,
+                evaluate(w.jobs.fixtures.if, c),
+            ])
+        ),
+        {
+            pull_request: true,
+            schedule: false,
+            'dispatch migration': false,
+            'dispatch qualification': false,
+        }
+    );
+});
+
+test('CI de PR hermétique : le job fixtures est une liste exacte, toute autre forme est refusée', () => {
+    const w = workflow();
+    const last = (m) => m.jobs.fixtures.steps.at(-1);
+    const forms = [
         [
             'plan atteignable depuis une PR',
             (m) => {
                 m.jobs.plan.if = "inputs.mode != 'qualification'";
+            },
+        ],
+        [
+            'plan avec || coordonné',
+            (m) => {
+                m.jobs.plan.if =
+                    "github.event_name != 'pull_request' || inputs.mode != 'qualification'";
+            },
+        ],
+        [
+            'plan sans la clause de qualification',
+            (m) => {
+                m.jobs.plan.if = "github.event_name != 'pull_request'";
             },
         ],
         [
@@ -434,118 +534,147 @@ test('CI de PR hermétique : aucun calcul « dernière version » sur pull_reque
             },
         ],
         [
-            'fixtures qui calculent la dernière version',
+            'fixtures : plan --selectors',
             (m) => {
-                m.jobs.fixtures.steps.at(-1).run =
+                last(m).run =
                     'node tools/nx-migration-plan.mjs plan --selectors "$X"';
             },
         ],
         [
-            'fixtures sans le test de l’outil',
+            'fixtures : « plan » entre guillemets',
             (m) => {
-                m.jobs.fixtures.steps.at(-1).run = 'true';
+                last(m).run =
+                    'node tools/nx-migration-plan.mjs "plan" --selectors "$X"';
             },
         ],
         [
-            'fixtures avec un secret',
+            'fixtures : commande par variable',
+            (m) => {
+                last(m).run = 'cmd=plan; node tools/nx-migration-plan.mjs $cmd';
+            },
+        ],
+        [
+            'fixtures : action locale',
+            (m) => {
+                m.jobs.fixtures.steps.push({
+                    uses: './.github/actions/calcul',
+                });
+            },
+        ],
+        [
+            'fixtures : étape de test désactivée',
+            (m) => {
+                last(m).if = 'false';
+            },
+        ],
+        [
+            'fixtures : continue-on-error sur l’étape',
+            (m) => {
+                last(m)['continue-on-error'] = true;
+            },
+        ],
+        [
+            'fixtures : continue-on-error sur le job',
+            (m) => {
+                m.jobs.fixtures['continue-on-error'] = true;
+            },
+        ],
+        [
+            'fixtures : test remplacé',
+            (m) => {
+                last(m).run = 'true';
+            },
+        ],
+        [
+            'fixtures : étape supplémentaire',
+            (m) => {
+                m.jobs.fixtures.steps.push({ run: 'echo ok' });
+            },
+        ],
+        [
+            'fixtures : secret',
             (m) => {
                 m.jobs.fixtures.env = { T: '${{ secrets.X }}' };
             },
         ],
-    ]) {
+        [
+            'fixtures : needs',
+            (m) => {
+                m.jobs.fixtures.needs = 'plan';
+            },
+        ],
+        [
+            'fixtures : permissions élargies',
+            (m) => {
+                m.jobs.fixtures.permissions = { contents: 'write' };
+            },
+        ],
+    ];
+    for (const [label, mutate] of forms) {
         const m = structuredClone(w);
         mutate(m);
         assert.ok(nxWorkflowErrors(m).length > 0, label);
     }
 });
 
-// Comportement réel du suivi : un faux `gh` journalise ses appels (le vrai jq tourne).
-function followup(t, issues, target = '24.1.0') {
-    const root = mkdtempSync(join(tmpdir(), 'nx-followup-'));
-    t.after(() => rmSync(root, { recursive: true, force: true }));
-    mkdirSync(join(root, 'bin'));
-    writeFileSync(join(root, 'issues.json'), JSON.stringify(issues));
-    writeFileSync(
-        join(root, 'bin', 'gh'),
-        '#!/bin/bash\nprintf \'%s\\n\' "$*" >> "$FAKE_LOG"\nif [ "$1 $2" = "issue list" ]; then cat "$FAKE_ISSUES"; fi\n',
-        { mode: 0o755 }
-    );
-    const step = workflow().jobs.followup.steps[0];
-    const run = spawnSync(
-        '/bin/bash',
-        ['-e', '-o', 'pipefail', '-c', step.run],
-        {
-            encoding: 'utf8',
-            env: {
-                PATH: `${join(root, 'bin')}:${process.env.PATH}`,
-                RUNNER_TEMP: root,
-                FAKE_LOG: join(root, 'calls.log'),
-                FAKE_ISSUES: join(root, 'issues.json'),
-                GITHUB_REPOSITORY: 'test/repo',
-                GITHUB_RUN_ID: '1',
-                GITHUB_RUN_ATTEMPT: '1',
-                TARGET: target,
-            },
+// Lit le résumé comme le ferait Markdown : tout ce qui est HORS d'une clôture
+// est un en-tête de système ou une ligne vide ; un bloc est fermé par une
+// clôture identique à son ouverture.
+function fencedBlocks(summary) {
+    const blocks = [];
+    const lines = summary.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+        const open = /^(`{3,})$/.exec(lines[i]);
+        if (!open) {
+            assert.ok(
+                lines[i] === '' ||
+                    /^(?:ubuntu-latest|macos-15) : forme F\d, \d+ prompt/.test(
+                        lines[i]
+                    ),
+                `ligne hors bloc non reconnue : ${lines[i]}`
+            );
+            continue;
         }
-    );
-    const log = join(root, 'calls.log');
-    // La première ligne est toujours l'appel `issue list` ; le reste, ce que le suivi écrit.
-    const calls = existsSync(log)
-        ? readFileSync(log, 'utf8').trim().split('\n').slice(1)
-        : [];
-    return { run, calls };
+        assert.equal(lines[i - 1], '', 'une ligne vide précède chaque clôture');
+        const text = [];
+        while (lines[++i] !== open[1]) {
+            assert.ok(i < lines.length, 'bloc jamais fermé');
+            text.push(lines[i]);
+        }
+        blocks.push({ fence: open[1], text: text.join('\n') });
+    }
+    return blocks;
 }
-const title = (v) => `Nx ${v} — instructions de migration à traiter`;
 
-test('suivi : une seule issue ouverte, qui change de cible au lieu de s’accumuler (A5)', (t) => {
-    // Une issue ouverte pour une AUTRE cible : on la met à jour, on n'en crée pas.
-    let { run, calls } = followup(t, [
-        {
-            number: 7,
-            title: title('24.1.0'.replace('1.0', '0.9')),
-            state: 'OPEN',
-        },
-    ]);
-    assert.equal(run.status, 0, run.stderr);
-    assert.equal(calls.length, 1, calls.join('|'));
-    assert.match(
-        calls[0],
-        /^issue edit 7 --repo test\/repo --title Nx 24\.1\.0 — instructions de migration à traiter --body-file /
-    );
-    // Aucune issue : création unique, avec étiquette et responsable.
-    ({ run, calls } = followup(t, []));
-    assert.equal(run.status, 0, run.stderr);
-    assert.equal(calls.length, 1);
-    assert.match(
-        calls[0],
-        /^issue create .*--label couloir:entretien --assignee ismaelkouda/
-    );
-    // Issue fermée de la MÊME cible : mise à jour puis réouverture.
-    ({ run, calls } = followup(t, [
-        { number: 3, title: title('24.1.0'), state: 'CLOSED' },
-    ]));
-    assert.equal(run.status, 0, run.stderr);
-    assert.deepEqual(
-        calls.map((c) => c.split(' ').slice(0, 3).join(' ')),
-        ['issue edit 3', 'issue reopen 3']
-    );
-    // Issue fermée d'une AUTRE cible : elle reste fermée, une nouvelle est créée.
-    ({ run, calls } = followup(t, [
-        { number: 2, title: title('24.0.6'), state: 'CLOSED' },
-    ]));
-    assert.equal(run.status, 0, run.stderr);
-    assert.match(calls.join('|'), /^issue create /);
-    assert.equal(calls.length, 1);
-    // Deux issues ouvertes de la famille : ambigu, rien n'est écrit.
-    ({ run, calls } = followup(t, [
-        { number: 1, title: title('24.0.5'), state: 'OPEN' },
-        { number: 2, title: title('24.0.6'), state: 'OPEN' },
-    ]));
-    assert.notEqual(run.status, 0);
-    assert.deepEqual(calls, []);
-    // Un titre voisin, hors famille, n'est jamais pris pour l'issue de suivi.
-    const neighbour = followup(t, [
-        { number: 9, title: 'Nx 24.0.6 — autre sujet', state: 'OPEN' },
-    ]);
-    assert.match(neighbour.calls.join('|'), /^issue create /);
+test('résumé d’assess : une note hostile ne peut ni fermer son bloc ni produire de rendu', (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'nx-summary-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const hostile = [
+        '```\n<img src=x onerror=alert(1)>\n**gras** [lien](http://x)\n```',
+        'apps/**x**/` ``` `` ````` fin',
+        'ctrl\u0000\u001b[31m rouge\u0007 fin',
+    ];
+    const systems = ['ubuntu-latest', 'macos-15'];
+    const env = { ...resultEnv, TARGET: '24.1.0' };
+    for (const system of systems) {
+        const dir = join(root, `nx-migration-${system}-123-1`);
+        mkdirSync(dir);
+        writeFileSync(
+            join(dir, 'migration-state.json'),
+            JSON.stringify({ form: 'F3', pending: [], notes: hostile })
+        );
+    }
+    const blocks = fencedBlocks(notesSummary(root, systems, env));
+    assert.equal(blocks.length, 6);
+    for (const [i, block] of blocks.entries()) {
+        const longest = Math.max(
+            0,
+            ...(hostile[i % 3].match(/`+/g) ?? []).map((r) => r.length)
+        );
+        assert.ok(block.fence.length > longest, `clôture ${block.fence}`);
+        assert.ok(block.fence.length >= 3);
+        assert.ok(![...block.text].some((c) => c < ' ' && c !== '\n'));
+    }
+    assert.match(blocks[0].text, /<img src=x onerror=alert\(1\)>/);
+    assert.equal(blocks[2].text.includes('\u001b'), false);
 });

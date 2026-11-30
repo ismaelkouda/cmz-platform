@@ -1,6 +1,7 @@
 // Grammaire de fin de `nx migrate`, lue en liste fermée (module séparé du
 // plan : un module, une responsabilité, plafond de poids des fichiers).
 import { stripVTControlCharacters } from 'node:util';
+import { runtimeAssertion } from './runtime-version-workflow.mjs';
 
 // Grammaire de fin de `nx migrate --runMigrations` (Nx 24.1.0,
 // packages/nx/src/command-line/migrate/migrate.ts:3706-3790), lue en liste
@@ -78,6 +79,25 @@ export function parseMigrationEnd(raw) {
     const completion = blocks.find((b) =>
         ['finished', 'nochange', 'promptonly'].includes(b.kind)
     );
+    // Le corps des fins est FERMÉ jusqu'au dernier octet : seules les lignes
+    // vides et le décompte natif y sont admis. Un texte libre ou une coupure
+    // ne passent jamais pour une fin prête.
+    const CLOSED = {
+        install: /^Run "bun install" to install the updated dependencies\.$/,
+        completion: /^\d+ [A-Za-z ]+(?:, \d+ [A-Za-z ]+)*\.$/,
+    };
+    for (const [block, allowed] of [
+        [completion, CLOSED.completion],
+        [blocks.find((b) => b.kind === 'install'), CLOSED.install],
+    ]) {
+        const stray = block?.body.find(
+            (l) => l.trim() && !allowed.test(l.trim())
+        );
+        if (stray !== undefined)
+            throw new Error(
+                `texte hors grammaire après « ${block.title} » : ${stray.trim().slice(0, 80)}`
+            );
+    }
     const upToDate = completion.title.endsWith(UP_TO_DATE);
     const tally = [
         ...completion.body
@@ -166,3 +186,42 @@ export function migrationOutcome(raw, exitCode, plan) {
         notes,
     };
 }
+
+// Contenu EXACT du job hermétique : une liste fermée d'étapes, jamais une liste
+// noire (aucun `plan`, `nx migrate`, `uses` local, `if` ou `continue-on-error` ajouté).
+export const FIXTURES_JOB = {
+    if: "github.event_name == 'pull_request'",
+    name: 'Grammaire de fin Nx sur journaux réels (PR hermétique)',
+    'runs-on': 'ubuntu-24.04',
+    'timeout-minutes': 15,
+    steps: [
+        {
+            uses: 'actions/checkout@v7',
+            with: {
+                ref: '${{ github.event.pull_request.head.sha }}',
+                'persist-credentials': false,
+            },
+        },
+        {
+            uses: 'actions/setup-node@v7',
+            with: { 'node-version-file': '.nvmrc' },
+        },
+        runtimeAssertion('node'),
+        {
+            uses: 'oven-sh/setup-bun@v2',
+            with: { 'bun-version-file': 'package.json' },
+        },
+        {
+            ...runtimeAssertion('bun'),
+            // Même forme que les jobs de calcul : le runtime Node est aussi vérifié.
+            run:
+                runtimeAssertion('node').run +
+                runtimeAssertion('bun').run.replace('set -euo pipefail\n', ''),
+        },
+        { run: 'bun install --frozen-lockfile --ignore-scripts' },
+        {
+            name: 'Fixtures réelles, formes fautives et gardes du workflow',
+            run: 'node --test tools/nx-migration-plan.test.mjs tools/nx-migration-outcome.test.mjs tools/nx-migration-followup.test.mjs',
+        },
+    ],
+};

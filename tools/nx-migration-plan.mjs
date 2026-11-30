@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { parse as parseYaml } from 'yaml';
+import { isDeepStrictEqual } from 'node:util';
 import {
     PLAN_CONDITION,
     nxFollowupErrors,
@@ -19,6 +20,7 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+    FIXTURES_JOB,
     migrationOutcome,
     parseMigrationEnd,
 } from './nx-migration-outcome.mjs';
@@ -143,7 +145,7 @@ export function workflowSelectors(workflow) {
                 )
             ) ||
         !migration?.run?.includes(
-            'bunx nx migrate --runMigrations=migrations.json --skipInstall --agentic=false 2>&1 | tee '
+            'bunx nx migrate --runMigrations=migrations.json --skipInstall --agentic=false > "$RUNNER_TEMP/nx-result/run-migrations.txt" 2>&1'
         ) ||
         calculation.steps.some((s) =>
             ['TARGET', 'NX_MIGRATE_CLI_VERSION', 'NX_MIGRATION_SELECTORS'].some(
@@ -237,22 +239,14 @@ export function nxWorkflowErrors(workflow) {
         ownPaths.some((p) => !paths.includes(p))
     )
         errors.push('bootstrap limité aux fichiers propres du workflow');
-    const fixtures = workflow.jobs?.fixtures;
-    const fixtureRuns = (fixtures?.steps ?? []).map((s) => s.run ?? '');
+    // Le job hermétique est une liste EXACTE (FIXTURES_JOB), et `plan` ne peut
+    // atteindre ni une PR ni la qualification : condition égale à PLAN_CONDITION.
     if (
-        fixtures?.if !== "github.event_name == 'pull_request'" ||
-        fixtures?.needs !== undefined ||
-        fixtures?.permissions !== undefined ||
-        !fixtureRuns.includes(
-            'node --test tools/nx-migration-plan.test.mjs tools/nx-migration-outcome.test.mjs'
-        ) ||
-        /nx migrate|nx-migration-plan\.mjs\s+plan|REQUESTED_TARGET|registry/.test(
-            fixtureRuns.join('\n')
-        ) ||
+        !isDeepStrictEqual(workflow.jobs?.fixtures, FIXTURES_JOB) ||
         workflow.jobs?.plan?.if !== PLAN_CONDITION
     )
         errors.push(
-            'PR non hermétique : calcul vivant sur pull_request ou fixtures absentes'
+            'PR non hermétique : calcul vivant sur pull_request ou job fixtures différent de la liste relue'
         );
     const publisher = workflow.jobs?.publish;
     if (
@@ -555,11 +549,23 @@ export function notesSummary(root, systems, env = process.env) {
         lines.push(
             `${system} : forme ${state.form}, ${state.pending.length} prompt(s) différé(s), ${state.notes.length} note(s) Nx.`
         );
-        for (const note of state.notes)
-            for (const line of String(note).slice(0, 2000).split('\n'))
-                lines.push(
-                    `    ${[...line].filter((c) => c >= ' ' || c === '\t').join('')}`
-                );
+        // Un bloc de code CLÔTURÉ par note, précédé d'une ligne vide, avec une
+        // clôture plus longue que toute suite d'accents graves de la note : le
+        // contenu ne peut ni la fermer ni produire de rendu HTML.
+        for (const note of state.notes) {
+            const text = String(note)
+                .slice(0, 2000)
+                .split('\n')
+                .map((line) => [...line].filter((c) => c >= ' ').join(''))
+                .join('\n');
+            const longest = Math.max(
+                0,
+                ...(text.match(/`+/g) ?? []).map((run) => run.length)
+            );
+            const fence = '`'.repeat(Math.max(3, longest + 1));
+            lines.push('', fence, text, fence);
+        }
+        lines.push('');
     }
     return `${lines.join('\n')}\n`;
 }
