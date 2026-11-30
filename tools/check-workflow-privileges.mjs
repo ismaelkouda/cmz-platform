@@ -532,6 +532,11 @@ export function nxFollowupErrors(followup, condition) {
     return errors;
 }
 
+// Le calcul « dernière version » ne tourne jamais sur une PR : la CI de l'outil
+// est hermétique (job `fixtures`, journaux réels sauvés).
+export const PLAN_CONDITION =
+    "github.event_name != 'pull_request' && inputs.mode != 'qualification'";
+
 export const QUALIFICATION_CONDITION =
     "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'qualification'";
 
@@ -544,6 +549,7 @@ export function nxQualificationErrors(workflow) {
         !same(Object.keys(workflow.jobs ?? {}).sort(), [
             'assess',
             'calculate',
+            'fixtures',
             'followup',
             'plan',
             'publish',
@@ -588,7 +594,7 @@ export function nxQualificationErrors(workflow) {
             )
         )
             errors.push(`qualification : ${name} atteignable`);
-    if (workflow.jobs?.plan?.if !== "inputs.mode != 'qualification'")
+    if (workflow.jobs?.plan?.if !== PLAN_CONDITION)
         errors.push('qualification : migration atteignable');
     // Le graphe disque est requis par les enfants à exécuteur. Seules les
     // inspections calculent sans le publier ; le cache de résultats reste coupé.
