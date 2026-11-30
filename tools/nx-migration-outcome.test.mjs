@@ -98,6 +98,13 @@ test('le journal réel 24.1.0 donne action-required et ses deux notes (l’ancie
 
 test('formes fautives de fin : chacune est refusée par un message qui nomme la cause', () => {
     const nx = (title) => ` NX   ${title}\n`;
+    const f5 = stripVTControlCharacters(fin('F5-prompts-seuls-derive.txt'));
+    // F5 réduite à son bloc « prompts seuls » : ni décompte, ni bloc de notes.
+    const f5Bare = f5
+        .slice(0, f5.indexOf(' NX   ' + ADD))
+        .split('\n')
+        .filter((l) => !/prompt migrations? skipped\./.test(l))
+        .join('\n');
     const dropNotes = (log) => log.slice(0, log.indexOf(' NX   ' + ADD));
     const cases = [
         [
@@ -227,17 +234,25 @@ test('formes fautives de fin : chacune est refusée par un message qui nomme la 
             /plan et prompts différés incohérents/,
         ],
         [
-            'prompts seuls sans prompt différé',
-            fin('F5-prompts-seuls-derive.txt')
-                .split('\n')
-                .filter(
-                    (l) =>
-                        !l.includes(prompt241) &&
-                        !l.includes('Some prompt migrations were skipped')
-                )
-                .join('\n'),
+            'prompts seuls sans prompt différé, sans décompte ni bloc de notes (garde Z3)',
+            f5Bare,
             plan241,
-            /^Error: notes Nx vides$/,
+            /^Error: fin « prompts seuls » sans prompt différé$/,
+        ],
+        [
+            'prompts seuls sans prompt différé, avec un bloc de notes qui ne porte qu’une note libre (garde Z3)',
+            f5Bare + '\n NX   ' + ADD + '\n\n- A free note, no prompt list.\n',
+            plan241,
+            /^Error: fin « prompts seuls » sans prompt différé$/,
+        ],
+        [
+            'deux décomptes de prompts dans le corps de fin (garde Z6)',
+            plain.replace(
+                '7 migrations applied, 0 commits created, 1 prompt migration skipped.',
+                '2 prompt migrations skipped, 1 prompt migration skipped.'
+            ),
+            plan241,
+            /^Error: décomptes de prompts multiples$/,
         ],
         [
             'bloc de notes sans aucune puce (garde « notes vides »)',
@@ -677,4 +692,34 @@ test('résumé d’assess : une note hostile ne peut ni fermer son bloc ni produ
     }
     assert.match(blocks[0].text, /<img src=x onerror=alert\(1\)>/);
     assert.equal(blocks[2].text.includes('\u001b'), false);
+});
+
+test('résumé d’assess : plafond de 2000 caractères par note, aux bornes (garde Z4)', (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'nx-cap-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const exact = 'a'.repeat(1997) + 'END';
+    const longer = exact + 'TAIL';
+    const system = 'ubuntu-latest';
+    const dir = join(root, `nx-migration-${system}-123-1`);
+    mkdirSync(dir);
+    writeFileSync(
+        join(dir, 'migration-state.json'),
+        JSON.stringify({ form: 'F3', pending: [], notes: [exact, longer] })
+    );
+    const blocks = fencedBlocks(
+        notesSummary(root, [system], { ...resultEnv, TARGET: '24.1.0' })
+    );
+    assert.equal(blocks.length, 2);
+    assert.equal(
+        blocks[0].text,
+        exact,
+        'une note de 2000 caractères passe entière'
+    );
+    assert.equal(blocks[0].text.length, 2000);
+    assert.equal(
+        blocks[1].text,
+        exact,
+        'une note plus longue est coupée à 2000'
+    );
+    assert.equal(blocks[1].text.length, 2000);
 });
