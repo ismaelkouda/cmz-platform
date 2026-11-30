@@ -545,10 +545,14 @@ test('les deux sorties natives donnent seulement les phases prompt restantes, da
     }
     assert.deepEqual(migrationOutcome(completeLog, 0, originalPlan), {
         state: 'ready',
+        form: 'F1',
         pending: [],
+        notes: [],
     });
-    for (const [log, code, plan] of [
-        [pendingLog(), 1, originalPlan],
+    // Chaque forme fautive est refusée par un message NOMMÉ : on vérifie la
+    // cause, jamais seulement le rejet.
+    for (const [log, code, plan, message] of [
+        [pendingLog(), 1, originalPlan, /fin Nx ou plan invalide/],
         [
             pendingLog().replace(
                 'Successfully finished running migrations',
@@ -556,6 +560,7 @@ test('les deux sorties natives donnent seulement les phases prompt restantes, da
             ),
             0,
             originalPlan,
+            /bloc NX inconnu : Incomplete run/,
         ],
         [
             pendingLog().replace(
@@ -564,18 +569,18 @@ test('les deux sorties natives donnent seulement les phases prompt restantes, da
             ),
             0,
             originalPlan,
+            /plan et prompts différés incohérents/,
         ],
         [
-            pendingLog() +
-                '\n- Another instruction not represented in the plan\n',
+            pendingLog(),
             0,
-            originalPlan,
+            { migrations: originalPlan.migrations.slice(0, 12) },
+            /plan et prompts différés incohérents/,
         ],
-        [pendingLog(), 0, { migrations: originalPlan.migrations.slice(0, 12) }],
-        ['', 0, originalPlan],
-        ['This workspace is up to date!', 0, originalPlan],
+        ['', 0, originalPlan, /aucun bloc/],
+        ['This workspace is up to date!', 0, originalPlan, /aucun bloc/],
     ])
-        assert.throws(() => migrationOutcome(log, code, plan));
+        assert.throws(() => migrationOutcome(log, code, plan), message);
 });
 
 test('la vraie collecte YAML conserve deux restes, les octets des prompts et les fichiers nouveaux', (t) => {
@@ -589,6 +594,7 @@ test('la vraie collecte YAML conserve deux restes, les octets des prompts et les
     mkdirSync(join(candidate, 'tools'), { recursive: true });
     for (const file of [
         'nx-migration-plan.mjs',
+        'nx-migration-outcome.mjs',
         'check-workflow-privileges.mjs',
         'audit-exceptions.mjs',
         'runtime-version-workflow.mjs',

@@ -1,0 +1,8 @@
+
+[7m[1m[36m NX [39m[22m[27m  Running migrations from 'migrations.json'
+
+Running the following migrations:
+
+
+[7m[1m[32m NX [39m[22m[27m  [32mNo changes were made from running 'migrations.json'. This workspace is up to date![39m
+
