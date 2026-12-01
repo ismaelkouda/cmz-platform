@@ -15,8 +15,8 @@ import { isDeepStrictEqual } from 'node:util';
 import {
     PLAN_CONDITION,
     nxFollowupErrors,
-    nxQualificationErrors,
 } from './check-workflow-privileges.mjs';
+import { nxQualificationErrors } from './nx-migration-qualification-guard.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {

@@ -88,7 +88,7 @@
     "check:pattern-nx-coverage": "node tools/check-pattern-nx-coverage.mjs",
     "check:ci-wiring": "node --test tools/check-ci-wiring.test.mjs tools/nx-migration-plan.test.mjs tools/nx-migration-outcome.test.mjs tools/nx-migration-followup.test.mjs tools/nx-migration-qualification.test.mjs && node tools/check-ci-wiring.mjs",
     "check:branch-protection-contexts": "node --test tools/check-branch-protection-contexts.test.mjs && node tools/check-branch-protection-contexts.mjs",
-    "check:workflow-privileges": "node --test tools/check-workflow-privileges.test.mjs && node tools/check-workflow-privileges.mjs",
+    "check:workflow-privileges": "node --test tools/check-workflow-privileges.test.mjs tools/check-workflow-privileges-rerun.test.mjs tools/macos-runner-rerun.test.mjs tools/macos-runner-rerun-shell.test.mjs && node tools/check-workflow-privileges.mjs",
     "check:playwright-secret-safety": "node --test tools/check-playwright-secret-safety.test.mjs && node tools/check-playwright-secret-safety.mjs",
     "protect:main": "node tools/apply-branch-protection.mjs",
     "check:tier2": "bunx ngc -p apps/backoffice-angular/tsconfig.app.json --noEmit && bunx nx run backoffice-angular:build:development && bunx nx run backoffice-angular:build:production",
