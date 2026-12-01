@@ -8,6 +8,7 @@
  */
 
 import { AUDIT_ENTRY } from './audit-exceptions.mjs';
+import { PLAN_CONDITION } from './check-workflow-privileges.mjs';
 import { runtimeAssertion } from './runtime-version-workflow.mjs';
 
 export const QUALIFICATION_CONDITION =
@@ -22,6 +23,7 @@ export function nxQualificationErrors(workflow) {
         !same(Object.keys(workflow.jobs ?? {}).sort(), [
             'assess',
             'calculate',
+            'fixtures',
             'followup',
             'plan',
             'publish',
@@ -66,7 +68,7 @@ export function nxQualificationErrors(workflow) {
             )
         )
             errors.push(`qualification : ${name} atteignable`);
-    if (workflow.jobs?.plan?.if !== "inputs.mode != 'qualification'")
+    if (workflow.jobs?.plan?.if !== PLAN_CONDITION)
         errors.push('qualification : migration atteignable');
     // Le graphe disque est requis par les enfants à exécuteur. Seules les
     // inspections calculent sans le publier ; le cache de résultats reste coupé.

@@ -555,3 +555,8 @@ export function nxFollowupErrors(followup, condition) {
         );
     return errors;
 }
+
+// Le calcul « dernière version » ne tourne jamais sur une PR : la CI de l'outil
+// est hermétique (job `fixtures`, journaux réels sauvés).
+export const PLAN_CONDITION =
+    "github.event_name != 'pull_request' && inputs.mode != 'qualification'";
