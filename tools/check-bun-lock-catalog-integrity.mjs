@@ -34,7 +34,7 @@ const PACKAGE_JSON_PATH = join(ROOT, 'package.json');
 const BUN_LOCK_PATH = join(ROOT, 'bun.lock');
 export const EXPECTED_LOCKFILE_VERSION = 1;
 export const EXPECTED_CONFIG_VERSION = 1;
-export const EXPECTED_PACKAGE_MANAGER = 'bun@1.4.4';
+export const EXPECTED_PACKAGE_MANAGER = 'bun@1.4.5';
 
 function isPlainObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
