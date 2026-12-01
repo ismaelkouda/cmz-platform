@@ -21,16 +21,16 @@
       "reason": "Piste Tailwind 4 ; vérification complète requise pour chaque nouvelle version effective du framework.",
       "verification": {
         "schema_version": "1.3.0",
-        "commit": "1d331ef992a3289247cc5d1b2c1c6acda32a60a9",
-        "source_context_sha256": "f83020db3a2d928d2c2637265939fa39cbc9e4e59d2548495b1c52f19e2d614d",
+        "commit": "6ce59b2b3cb671bd532a0eca5dc449f03f500d74",
+        "source_context_sha256": "7b6d3e7fcf72241449ede80b4f79d9c44ae19cc4b90911c8a845092a5975363b",
         "app": "library-qualification-angular",
-        "plan_id": "library-plan:bb8757aa3d80e93157091faa79d8c32914ad2a050e5e0bbf3d860111f50a1900",
+        "plan_id": "library-plan:7fd8789699cc526d9b8a2f2aaa8fddfee986f61cebcd6d5bdff905fe07fe1238",
         "change_set_id": "changes:d0fed84c0d639833539727e36a6b83d1ff7812e920a46e5dcf1f22112ba792dd",
         "app_tree_sha256": "208320b6cd4423087de2cc35e4768811dbd8ace5ff83d8304e556b87daaec334",
         "track_sha256": "6079b45b407310cab2fc16e451fe7027e9baf8bb0ed0caa29e4448c4f9f2cd73",
         "tested_versions": {
           "node": "26.12.0",
-          "bun": "1.4.4",
+          "bun": "1.4.5",
           "nx": "24.0.3",
           "framework": "22.2.4",
           "packages": {
@@ -40,7 +40,7 @@
         },
         "dependency_state_sha256": {
           "initial": "142f0872cb7c7a8410c1f26f34bda7090db331d707a68ff6b7e0f3f661cc0060",
-          "final": "53c8b6f76cc8ba396c88c491d9997e2b052de065cb3c666bbe074e9480b2cbac"
+          "final": "6c954a0780b5e713ee8fb673221af9301e9f5f49b7364611323b36378de63e00"
         },
         "proofs": [
           "material-tailwind-cascade-order",
@@ -64,7 +64,7 @@
           "recipe": "af05a220bfd375db287ba837ae6bd1f1260fa0006c3b487225beeb68930cac58",
           "recipe_schema": "f619d9b9f643f4c97ac71013bec732d380fd8370b85d484f6591a351dfec7bce",
           "compat_schema": "086134ad4b213328416aacaa2e96d845b8ba74773052238d3bee877e9bb22245",
-          "policy": "0214979004c123e0fd06b8310df7fd1bba208ab4e3b46c8f634a0eb690a2567e",
+          "policy": "b0c6dfceaa1ccff70c5969766f412300b5ac926c5db1bae359aded40cf6465f8",
           "policy_schema": "a71cc60b0692e3704ac8f09847b202af9da92453c7de486f09d0106ff3db0c96",
           "nx_json": "485c3f2b0a9917bdca39f022e4bd2b75aa2e4bd16b6fbebd13bd6f6546dd40c2",
           "tsconfig": "12ca2d2edd35a4080670afdfa8efb4f8a0af5f50a69d42ccb73608f6d5380a07",
@@ -102,7 +102,7 @@
             "tools/scaffold-tailwind.mjs": "e12cd0be13839fc2177930d56fdfe1032ec5acdddfe8b0c34e9f134bc071200d"
           }
         },
-        "evidence_sha256": "9271861dd3d35f365151f3b1c245d2f33f5daea261ae6049fe40eefa3889aabf"
+        "evidence_sha256": "f78b865f98ee72645e8a039a9b380e5779e2339dccc0411c41ce2282becc502f"
       }
     }
   ]

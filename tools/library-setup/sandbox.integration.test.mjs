@@ -208,7 +208,7 @@ forEachBackend(
             policy,
         });
         assert.equal(resolution.status, 0, resolution.stderr);
-        assert.equal(resolution.stdout.trim(), '1.4.4');
+        assert.equal(resolution.stdout.trim(), '1.4.5');
     }
 );
 
@@ -412,17 +412,17 @@ forEachBackend(
         const expectedBun = manifest.packageManager.match(
             /^bun@(\d+\.\d+\.\d+)$/
         )?.[1];
-        assert.equal(expectedBun, '1.4.4');
+        assert.equal(expectedBun, '1.4.5');
         const { policy, errors } = loadResolutionPolicy(repositoryRoot);
         assert.deepEqual(errors, []);
         const policySha256 = resolutionPolicySha256(repositoryRoot);
         assert.equal(
             policySha256,
-            '0214979004c123e0fd06b8310df7fd1bba208ab4e3b46c8f634a0eb690a2567e'
+            'b0c6dfceaa1ccff70c5969766f412300b5ac926c5db1bae359aded40cf6465f8'
         );
         assert.deepEqual(policy.sandbox.container_images, {
             resolution:
-                'oven/bun@sha256:93d5032fe06d163427822dc1598f420363759bb18155c9cc90eb1be05a64a19e',
+                'oven/bun@sha256:3dddea58e1f8f2240eca906b023fedb944f9a8352515a35309fd0c879fe00aaa',
             execution:
                 'node@sha256:e21fc383b50d5347dc7a9f1cae45b8f4e2f0d39f7ade28e4eef7d2934522b752',
             execution_renderer:
