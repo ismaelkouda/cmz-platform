@@ -146,6 +146,10 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
                 root.querySelector<HTMLButtonElement>('#navigation-toggle');
             expect(toggle).not.toBeNull();
             if (!toggle) throw new Error('Missing navigation toggle');
+            // jsdom 31 évalue les @media à une largeur fixe de 1024 px (note de
+            // version 31.0.0) : le bouton, masqué dès 48rem, n'y est plus
+            // focusable. On simule la vue étroite, où il est visible.
+            toggle.style.display = 'inline-block';
             toggle.click();
             component.detectChanges();
             await component.whenStable();
