@@ -274,14 +274,7 @@
   "overrides": {
     "brace-expansion": "^5.0.12",
     "fast-uri": "^4.1.5",
-    "nanoid": "^3.3.19",
-    "smol-toml": "^1.8.1",
-    "js-yaml": "^4.3.2",
     "undici": "^8.12.2",
-    "browserslist": "^4.28.8",
-    "qs": "^6.16.0",
-    "source-map-js": "^1.2.2",
-    "follow-redirects": "^1.16.2",
     "vite": "$vite"
   },
   "packageManager": "bun@1.4.5",
