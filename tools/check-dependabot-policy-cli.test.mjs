@@ -24,7 +24,7 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
     const source = fileURLToPath(new URL('..', import.meta.url));
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'cmz-nx-policy-')));
     t.after(() => rmSync(root, { recursive: true, force: true }));
-    mkdirSync(join(root, 'tools'), { recursive: true });
+    mkdirSync(join(root, 'tools/library-setup'), { recursive: true });
     mkdirSync(join(root, '.github/workflows'), { recursive: true });
     mkdirSync(join(root, 'node_modules'));
     // Copies physiques des trois dépendances de ces outils seulement : ce
@@ -41,9 +41,12 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
         'package.json',
         'bun.lock',
         'tools/check-dependabot-policy.mjs',
+        'tools/security-override-policy.mjs',
         'tools/check-dependabot-assignees.mjs',
         'tools/dependabot-nginx-relay-policy.mjs',
         'tools/check-library-setup-deps.mjs',
+        'tools/library-setup/dependency-resolution.mjs',
+        'tools/library-setup/git-tree.mjs',
         'tools/nx-migration-plan.mjs',
         'tools/nx-migration-outcome.mjs',
         'tools/nx-migration-qualification-guard.mjs',

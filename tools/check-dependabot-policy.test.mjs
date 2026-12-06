@@ -22,6 +22,7 @@ import './check-dependabot-peer-policy.test.mjs';
 import './check-dependabot-universal-group.test.mjs';
 import './check-dependabot-policy-cli.test.mjs';
 import './check-dependabot-assignees.test.mjs';
+import './check-dependabot-policy-derived.test.mjs';
 
 test('accepte un groupe React complet et des runtimes alignés', () => {
     const { config, pkg, lock } = fixture();
@@ -100,23 +101,34 @@ test('refuse un élargissement de bloc non formalisé', () => {
     );
 });
 
-function securityFixture() {
+// Un paquet de SECURITY_OVERRIDE_MINIMUMS est un FORÇAGE quand un dépendant
+// requis refuse toute version sûre, un PLANCHER sinon. La fixture rend chaque
+// paquet FORÇAGE par un dépendant optionnel qui exige une plage sous le
+// minimum (les dépendances optionnelles ne comptent pas pour
+// requiredLockConsumers) ; `floors` retire ce dépendant et la surcharge.
+function securityFixture({ floors = [] } = {}) {
+    const forcing = Object.entries(SECURITY_OVERRIDE_MINIMUMS).filter(
+        ([name]) => !floors.includes(name)
+    );
     const overrides = Object.fromEntries(
-        Object.entries(SECURITY_OVERRIDE_MINIMUMS).map(([name, minimum]) => [
+        forcing.map(([name, minimum]) => [name, `^${minimum}`])
+    );
+    const packages = Object.fromEntries(
+        Object.entries(SECURITY_OVERRIDE_MINIMUMS).map(([name, version]) => [
             name,
-            `^${minimum}`,
+            [`${name}@${version}`],
         ])
     );
+    for (const [name, minimum] of forcing) {
+        packages[`blocker-${name}`] = [
+            `blocker-${name}@1.0.0`,
+            '',
+            { optionalDependencies: { [name]: `<${minimum}` } },
+        ];
+    }
     return {
         pkg: { devDependencies: {}, overrides },
-        lock: {
-            overrides: { ...overrides },
-            packages: Object.fromEntries(
-                Object.entries(SECURITY_OVERRIDE_MINIMUMS).map(
-                    ([name, version]) => [name, [`${name}@${version}`]]
-                )
-            ),
-        },
+        lock: { overrides: { ...overrides }, packages },
     };
 }
 

@@ -6,6 +6,8 @@ import {
     securityResolutionPolicyErrors,
 } from './check-dependabot-policy.mjs';
 
+// Chaque paquet gouverné est un FORÇAGE : un dépendant optionnel exige une
+// plage sous le minimum, donc la surcharge est exigée (règle dérivée).
 function securityFixture() {
     const overrides = Object.fromEntries(
         Object.entries(SECURITY_OVERRIDE_MINIMUMS).map(([name, minimum]) => [
@@ -13,16 +15,22 @@ function securityFixture() {
             `^${minimum}`,
         ])
     );
+    const packages = Object.fromEntries(
+        Object.entries(SECURITY_OVERRIDE_MINIMUMS).map(([name, version]) => [
+            name,
+            [`${name}@${version}`],
+        ])
+    );
+    for (const [name, minimum] of Object.entries(SECURITY_OVERRIDE_MINIMUMS)) {
+        packages[`blocker-${name}`] = [
+            `blocker-${name}@1.0.0`,
+            '',
+            { optionalDependencies: { [name]: `<${minimum}` } },
+        ];
+    }
     return {
         pkg: { devDependencies: {}, overrides },
-        lock: {
-            overrides: { ...overrides },
-            packages: Object.fromEntries(
-                Object.entries(SECURITY_OVERRIDE_MINIMUMS).map(
-                    ([name, version]) => [name, [`${name}@${version}`]]
-                )
-            ),
-        },
+        lock: { overrides: { ...overrides }, packages },
     };
 }
 
