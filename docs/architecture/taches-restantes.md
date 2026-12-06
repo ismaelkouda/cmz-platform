@@ -4513,6 +4513,40 @@ gouvernance, sécurité, licences.
     remplaçant, puis retirer ce risque ; aucun override incompatible et aucun
     ignore ne sont autorisés entre-temps.
 
+    **2026-12-06 — addendum à la gouvernance #198 : règle des surcharges
+    dérivée du verrou.** Mesure sur le verrou de `main` : sept des dix
+    surcharges de sécurité (`nanoid`, `smol-toml`, `js-yaml`, `browserslist`,
+    `qs`, `source-map-js`, `follow-redirects`) étaient des PLANCHERS, c'est-à-dire
+    que tous leurs dépendants requis acceptaient déjà une version au-dessus du
+    minimum. Elles ne protégeaient rien, mais figeaient une version : le verrou
+    est resté sous la plage de `postcss -> source-map-js ^1.2.4` sans qu'aucun
+    contrôle ne le voie. Décision du propriétaire (« A ») : retirer ces sept
+    surcharges. La règle est désormais DÉRIVÉE par `check:dependabot-policy`
+    (`tools/security-override-policy.mjs`), sans liste écrite à la main :
+    `SECURITY_OVERRIDE_MINIMUMS` reste la source unique des minimums ; un
+    paquet de cette table est un FORÇAGE si et seulement si au moins un
+    dépendant requis du verrou (dépendances et dépendances optionnelles, pas
+    les pairs) déclare une plage qui n'intersecte pas `>=minimum` ; la
+    surcharge `^minimum` est alors EXIGÉE. Sinon c'est un PLANCHER et la
+    surcharge est INTERDITE (l'outil demande de la retirer) : le jour où un
+    amont accepte la version sûre, l'outil réclame lui-même le retrait. Il reste
+    trois FORÇAGES (`brace-expansion` : minimatch 3 et 5 ; `fast-uri` : ajv 8 ;
+    `undici` : nx épingle 7.30.1) plus `vite: "$vite"`, qui n'est pas une
+    surcharge de sécurité. Le minimum reste vérifié sur toute résolution, à
+    toute profondeur, avec ou sans surcharge. Le même outil vérifie que chaque
+    arête requise du verrou est résolue dans sa plage, avec le résolveur de la
+    promotion des bibliothèques (`resolveLockKey`, `dependencyEdges`) : sont
+    tolérées les seules arêtes vers un FORÇAGE dérivé ou vers une surcharge non
+    sécuritaire déclarée (`vite`). Les spécifications non semver (`workspace:`,
+    `npm:`, git, fichier, lien, URL, étiquettes) ne sont pas des plages et sont
+    ignorées ; `catalog:` est résolu par les catalogues du verrou. La réparation
+    quotidienne couvre aussi les planchers (`bun update <nom> --lockfile-only`)
+    et ne laisse jamais une surcharge ajoutée par Bun, `package.json` étant
+    restauré octet par octet. Deux restes ont été corrigés dans le verrou :
+    `fstream -> mkdirp ">=0.5 0"` résolu à tort en 3.0.1 (Bun lisait la plage
+    autrement que `semver`), et `knip -> smol-toml ^1.9.1` figé à 1.9.0 par la
+    surcharge.
+
 - **T4-4** — différé, M, P2, alias `Big Tech gap`. DAST minimal staging (OWASP
   ZAP baseline ou équivalent) post-I-8.
 - **T4-5** — fait, S, P1, alias `Big Tech gap`. Secret scanning pre-push + CI
