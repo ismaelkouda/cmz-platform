@@ -119,13 +119,18 @@ export function bunInstallArgv({ frozen, registry }) {
     ];
 }
 
-function packageNameFromRecord(record) {
+export function packageNameFromRecord(record) {
     if (!Array.isArray(record) || typeof record[0] !== 'string') return null;
     const match = record[0].match(/^(@[^/]+\/[^@]+|[^@]+)@(.+)$/);
     return match ? { name: match[1], version: match[2] } : null;
 }
 
-function dependencyEdges(record) {
+/**
+ * Arêtes de dépendance d'un record du verrou. `kind` distingue les arêtes
+ * requises (`dependencies`) des optionnelles (`optionalDependencies`) et des
+ * pairs (`peerDependencies`, jamais installés par construction).
+ */
+export function dependencyEdges(record) {
     const metadata = Array.isArray(record) ? record[2] : null;
     if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata))
         return [];
@@ -137,18 +142,42 @@ function dependencyEdges(record) {
             name,
             spec,
             optional: false,
+            kind: 'dependencies',
         })),
         ...Object.entries(metadata.optionalDependencies ?? {}).map(
-            ([name, spec]) => ({ name, spec, optional: true })
+            ([name, spec]) => ({
+                name,
+                spec,
+                optional: true,
+                kind: 'optionalDependencies',
+            })
         ),
         ...Object.entries(metadata.peerDependencies ?? {}).map(
             ([name, spec]) => ({
                 name,
                 spec,
                 optional: optionalPeers.has(name),
+                kind: 'peerDependencies',
             })
         ),
     ];
+}
+
+/**
+ * Résolution trouvée mais hors de la plage demandée : un verrou périmé, à
+ * distinguer d'un verrou malformé (Error simple).
+ */
+export class LockRangeError extends Error {
+    constructor(key, version, name, spec) {
+        super(
+            `library dependency resolution: ${key}@${version} ne satisfait pas ${name}@${spec}`
+        );
+        this.name = 'LockRangeError';
+        this.key = key;
+        this.version = version;
+        this.dependency = name;
+        this.spec = spec;
+    }
 }
 
 function owningContext(packages, key) {
@@ -162,7 +191,7 @@ function owningContext(packages, key) {
     return key.slice(0, -suffix.length);
 }
 
-function resolveLockKey(packages, parentKey, name, spec) {
+export function resolveLockKey(packages, parentKey, name, spec) {
     const range = semver.validRange(spec);
     let context = parentKey;
     const visited = new Set();
@@ -184,9 +213,7 @@ function resolveLockKey(packages, parentKey, name, spec) {
                     includePrerelease: true,
                 })
             ) {
-                fail(
-                    `${key}@${identity.version} ne satisfait pas ${name}@${spec}`
-                );
+                throw new LockRangeError(key, identity.version, name, spec);
             }
             return key;
         }

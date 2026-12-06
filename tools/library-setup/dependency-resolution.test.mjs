@@ -10,7 +10,10 @@ import {
     applyDependencyOverlay,
     bunInstallArgv,
     dependencyClosureSha256,
+    dependencyEdges,
     dependencyProjectionSha256,
+    LockRangeError,
+    resolveLockKey,
     updateRootManifest,
     validateLockEvolution,
 } from './dependency-resolution.mjs';
@@ -355,5 +358,53 @@ test('overlay clos remplace uniquement package.json et bun.lock puis revérifie 
                 'bun.lock': lock,
             }),
         /OID différent du tree/
+    );
+});
+
+test('résolveur exporté : arêtes typées, plage violée distincte d un verrou malformé', () => {
+    const record = [
+        'parent@1.0.0',
+        '',
+        {
+            dependencies: { a: '^1.0.0' },
+            optionalDependencies: { b: '^2.0.0' },
+            peerDependencies: { c: '^3.0.0' },
+            optionalPeers: ['c'],
+        },
+    ];
+    assert.deepEqual(dependencyEdges(record), [
+        { name: 'a', spec: '^1.0.0', optional: false, kind: 'dependencies' },
+        {
+            name: 'b',
+            spec: '^2.0.0',
+            optional: true,
+            kind: 'optionalDependencies',
+        },
+        { name: 'c', spec: '^3.0.0', optional: true, kind: 'peerDependencies' },
+    ]);
+    assert.deepEqual(dependencyEdges(['x@1.0.0']), []);
+
+    const packages = {
+        parent: record,
+        a: ['a@1.5.0'],
+        'parent/b': ['b@2.1.0'],
+    };
+    assert.equal(resolveLockKey(packages, 'parent', 'a', '^1.0.0'), 'a');
+    assert.equal(resolveLockKey(packages, 'parent', 'b', '^2.0.0'), 'parent/b');
+    assert.equal(resolveLockKey(packages, 'parent', 'absent', '^1.0.0'), null);
+    assert.throws(
+        () => resolveLockKey(packages, 'parent', 'a', '^2.0.0'),
+        (error) =>
+            error instanceof LockRangeError &&
+            error.key === 'a' &&
+            error.version === '1.5.0' &&
+            error.message ===
+                'library dependency resolution: a@1.5.0 ne satisfait pas a@^2.0.0'
+    );
+    assert.throws(
+        () => resolveLockKey({ 'x/a': ['b@1.0.0'] }, 'x', 'a', '^1.0.0'),
+        (error) =>
+            !(error instanceof LockRangeError) &&
+            /incohérente/.test(error.message)
     );
 });
