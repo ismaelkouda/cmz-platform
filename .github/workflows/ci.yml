@@ -1080,8 +1080,10 @@ jobs:
   # source-map-js<1.2.2 (high) via les outils CSS/build/test. Elles sont
   # alors gouvernées par des planchers caret explicites et testés. Le plancher
   # proxy-addr est retiré le 2026-10-17, car le paquet n'est plus installé ;
-  # celui de source-map-js reste requis. La même passe a corrigé les avis
-  # modérés compatibles de fast-uri, smol-toml et qs.
+  # celui de source-map-js est retiré le 2026-12-06 avec six autres planchers :
+  # la règle est désormais dérivée du verrou (FORÇAGE exigé, PLANCHER interdit,
+  # taches-restantes T4-2). La même passe a corrigé les avis modérés
+  # compatibles de fast-uri, smol-toml et qs.
   # L'audit complet conserve visible l'avis modéré uuid@8 imposé par la dernière
   # version d'ExcelJS : l'usage réel est uuid.v4() sans buffer, hors primitive
   # vulnérable ; aucune majeure incompatible ni aucun ignore n'est forcé.
