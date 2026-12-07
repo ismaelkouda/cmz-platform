@@ -765,11 +765,9 @@ test('CLASSE R3 : un dépendant qui épingle EXACTEMENT le minimum ne rend pas u
 
 test('PREVERSION R3 : politique pré-version du résolveur partagé (includePrerelease true, #262)', () => {
     const { pkg, lock } = edgeFixture();
-    // Dans la plage : acceptée, comme le résolveur partagé l'accepte pour les
-    // pairs (#262). Plus souple que Bun, qui ne produit pas un tel verrou.
+    // #262 : acceptée dans la plage (plus souple que Bun), refusée hors plage.
     lock.packages.dep = record('dep', '2.2.0-beta.1');
     assert.deepEqual(lockRangePolicyErrors(pkg, lock), []);
-    // Hors de la plage : refusée, pré-version ou non.
     lock.packages.dep = record('dep', '3.0.0-beta.1');
     assert.deepEqual(lockRangePolicyErrors(pkg, lock), [
         'consumer -> dep@^2.0.0 : résolu en dep@3.0.0-beta.1, hors plage (verrou périmé : le re-résoudre)',
