@@ -4536,16 +4536,37 @@ gouvernance, sécurité, licences.
     toute profondeur, avec ou sans surcharge. Le même outil vérifie que chaque
     arête requise du verrou est résolue dans sa plage, avec le résolveur de la
     promotion des bibliothèques (`resolveLockKey`, `dependencyEdges`) : sont
-    tolérées les seules arêtes vers un FORÇAGE dérivé ou vers une surcharge non
-    sécuritaire déclarée (`vite`). Les spécifications non semver (`workspace:`,
+    tolérées les seules arêtes qu'une surcharge gouvernée explique, par ARÊTE et
+    non par paquet. Vers un FORÇAGE, seule l'arête dont la plage exclut le
+    minimum (l'un des dépendants qui refusent) est tolérée ; toute autre arête
+    vers ce paquet doit satisfaire sa plage. Hors de la table, seule la forme
+    native `"$<nom>"` (alignement sur la dépendance directe, `vite: "$vite"`)
+    est admise et tolère ses arêtes ; toute autre surcharge hors de
+    `SECURITY_OVERRIDE_MINIMUMS` est REFUSÉE (correctif de sécurité : inscrire
+    le paquet dans la table ; sinon : retirer la surcharge), car un plancher
+    figé hors de la table recréerait la classe de défaut que cette règle
+    supprime. Le champ `resolutions` de `package.json` est interdit : Bun le lit
+    aussi, une seule source, `overrides`. Les spécifications non semver (`workspace:`,
     `npm:`, git, fichier, lien, URL, étiquettes) ne sont pas des plages et sont
     ignorées ; `catalog:` est résolu par les catalogues du verrou. La réparation
     quotidienne couvre aussi les planchers (`bun update <nom> --lockfile-only`)
     et ne laisse jamais une surcharge ajoutée par Bun, `package.json` étant
     restauré octet par octet. Deux restes ont été corrigés dans le verrou :
-    `fstream -> mkdirp ">=0.5 0"` résolu à tort en 3.0.1 (Bun lisait la plage
-    autrement que `semver`), et `knip -> smol-toml ^1.9.1` figé à 1.9.0 par la
-    surcharge.
+    `fstream -> mkdirp ">=0.5 0"` résolu à tort en 3.0.1 (`Bun.semver.satisfies`
+    accepte 3.0.1 pour cette plage dans Bun 1.4.3, version qui écrit ce
+    verrou, et la refuse à partir de Bun 1.4.4, comme `semver` ; la ligne
+    imbriquée a été retirée à la main, Bun 1.4.3 ne la retire pas seul), et
+    `knip -> smol-toml ^1.9.1` figé à 1.9.0 par la surcharge.
+
+    **Changement de classe : voulu.** Quand un paquet change de classe (un
+    amont qui accepte enfin la version sûre le rend PLANCHER, ou en épingle un
+    qui le rend FORÇAGE), les PR automatiques (Dependabot, migrations Nx)
+    restent ROUGES tant qu'un commit humain n'a pas ajouté ou retiré la
+    surcharge dans `package.json` : l'outil le demande par son message, et
+    aucun robot ne modifie cette gouvernance seul. Les clés d'un verrou Bun
+    sont des chemins de noms de dépendance, alias `npm:` compris
+    (`string-width-cjs/emoji-regex`) : le résolveur remonte les contextes par
+    segment de nom de dépendance, et non par nom d'identité.
 
 - **T4-4** — différé, M, P2, alias `Big Tech gap`. DAST minimal staging (OWASP
   ZAP baseline ou équivalent) post-I-8.

@@ -1065,9 +1065,12 @@ jobs:
   # ^1.20.0 : plancher corrigé et mises à jour 1.x futures autorisées dans le
   # lockfile. `security-overrides-repair.yml` audite chaque jour et ouvre une
   # PR confinée à bun.lock lorsque l'un de ces overrides redevient vulnérable.
-  # `check:dependabot-policy` impose des planchers caret matérialisés et sûrs
-  # pour les paquets installés. Il refuse et nomme tout plancher dont le paquet
-  # est absent de packages dans bun.lock : ce plancher doit être retiré.
+  # `check:dependabot-policy` applique la règle dérivée du verrou (T4-2,
+  # addendum du 2026-12-06) : surcharge `^minimum` exigée pour un FORÇAGE,
+  # interdite pour un PLANCHER, minimum vérifié à toute profondeur, et toute
+  # surcharge hors de SECURITY_OVERRIDE_MINIMUMS refusée sauf `"$<nom>"`. Il
+  # refuse et nomme toute surcharge dont le paquet est absent de packages dans
+  # bun.lock : elle doit être retirée.
   # Aucun de ces cinq GHSA n'est ignoré.
   # Le 2026-11-17, GHSA-fc5q-39xc-vjpf (picomatch<=4.0.7, ReDoS, high) n'avait
   # aucune version corrigée. Décision « B » du propriétaire : exception ciblée
