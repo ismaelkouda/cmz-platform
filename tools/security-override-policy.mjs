@@ -94,11 +94,11 @@ export function lockSpecRange(lock, name, spec) {
             };
         }
     }
-    if (/^(workspace|npm|file|link|git|github|https?|ssh):/.test(value)) {
-        return { skip: `spécification non semver ${name}@${value}` };
-    }
+    // `semver.validRange` rend null pour toute forme non semver (`workspace:`,
+    // `npm:`, git, fichier, lien, URL, étiquettes) : une seule branche, prouvée
+    // forme par forme par le test SPECS.
     if (semver.validRange(value) === null) {
-        return { skip: `étiquette ou source non semver ${name}@${value}` };
+        return { skip: `spécification non semver ${name}@${value}` };
     }
     return { range: value };
 }
@@ -182,31 +182,41 @@ export function classifySecurityOverrides(lock) {
 /**
  * Chaque arête requise du verrou doit être résolue à une version qui satisfait
  * sa plage, avec le résolveur de la promotion des bibliothèques. Sont tolérées
- * les seules arêtes vers un paquet dont la surcharge est gouvernée ailleurs :
- * un FORÇAGE de sécurité (dérivé du verrou) ou une surcharge non sécuritaire
- * déclarée (`vite: "$vite"`). Aucune liste à la main.
+ * les seules arêtes qu'une surcharge gouvernée explique :
+ * - vers un paquet de SECURITY_OVERRIDE_MINIMUMS : l'arête dont la plage exclut
+ *   le minimum (c'est elle qui rend la surcharge FORÇAGE nécessaire) ; toute
+ *   autre arête vers ce paquet doit satisfaire sa plage ;
+ * - vers un paquet hors table dont la surcharge est l'alignement natif sur
+ *   le catalogue, `"$<nom>"` (`vite: "$vite"`) : toute surcharge hors table
+ *   d'une autre forme est refusée par securityResolutionPolicyErrors.
+ * Aucune liste à la main.
  */
+const PACKAGES_NOT_OBJECT =
+    'bun.lock : packages doit être un objet pour vérifier les plages';
+
+function hasPackagesObject(lock) {
+    return (
+        Boolean(lock?.packages) &&
+        typeof lock.packages === 'object' &&
+        !Array.isArray(lock.packages)
+    );
+}
+
 export function lockRangePolicyErrors(pkg, lock) {
     const errors = [];
-    if (
-        !lock?.packages ||
-        typeof lock.packages !== 'object' ||
-        Array.isArray(lock.packages)
-    ) {
-        return [
-            'bun.lock : packages doit être un objet pour vérifier les plages',
-        ];
-    }
+    if (!hasPackagesObject(lock)) return [PACKAGES_NOT_OBJECT];
     const overrides = pkg?.overrides ?? {};
-    const classes = classifySecurityOverrides(lock);
-    const tolerated = new Set([
-        ...Object.entries(classes)
-            .filter(([, entry]) => entry.kind === 'forcing')
-            .map(([name]) => name),
-        ...Object.keys(overrides).filter(
-            (name) => !Object.hasOwn(SECURITY_OVERRIDE_MINIMUMS, name)
-        ),
-    ]);
+    const aligned = new Set(
+        Object.keys(overrides).filter(
+            (name) =>
+                !Object.hasOwn(SECURITY_OVERRIDE_MINIMUMS, name) &&
+                overrides[name] === `$${name}`
+        )
+    );
+    const toleratedEdge = (name, range) =>
+        aligned.has(name) ||
+        (Object.hasOwn(SECURITY_OVERRIDE_MINIMUMS, name) &&
+            !semver.intersects(range, `>=${SECURITY_OVERRIDE_MINIMUMS[name]}`));
     for (const edge of requiredLockEdges(lock, errors)) {
         const resolved = lockSpecRange(lock, edge.name, edge.spec);
         if (resolved.malformed) {
@@ -228,7 +238,7 @@ export function lockRangePolicyErrors(pkg, lock) {
             }
         } catch (error) {
             if (error instanceof LockRangeError) {
-                if (!tolerated.has(edge.name)) {
+                if (!toleratedEdge(edge.name, resolved.range)) {
                     errors.push(
                         `${edge.from} -> ${edge.name}@${resolved.range} : résolu en ${error.key}@${error.version}, hors plage (verrou périmé : le re-résoudre)`
                     );
@@ -238,7 +248,7 @@ export function lockRangePolicyErrors(pkg, lock) {
             }
         }
     }
-    return errors;
+    return [...new Set(errors)];
 }
 
 /**
@@ -247,9 +257,19 @@ export function lockRangePolicyErrors(pkg, lock) {
  * encore présentes ; avec un consommateur requis, le verrou est incohérent.
  */
 export function securityResolutionPolicyErrors(pkg, lock) {
+    // Sans table `packages`, aucune résolution n'est lisible : une seule
+    // erreur, pas une demande de retrait par paquet gouverné.
+    if (!hasPackagesObject(lock)) return [PACKAGES_NOT_OBJECT];
     const errors = [];
     const overrides = pkg?.overrides ?? {};
     const classes = classifySecurityOverrides(lock);
+
+    // Bun lit aussi `resolutions` : une seule source de surcharges.
+    if (pkg !== null && typeof pkg === 'object' && 'resolutions' in pkg) {
+        errors.push(
+            'package.json resolutions est interdit : Bun lit aussi `resolutions` ; une seule source, `overrides`'
+        );
+    }
 
     const names = new Set([
         ...Object.keys(SECURITY_OVERRIDE_MINIMUMS),
@@ -260,6 +280,23 @@ export function securityResolutionPolicyErrors(pkg, lock) {
             ? SECURITY_OVERRIDE_MINIMUMS[name]
             : undefined;
         const hasOverride = Object.hasOwn(overrides, name);
+        if (
+            hasOverride &&
+            minimum === undefined &&
+            !(
+                typeof overrides[name] === 'string' &&
+                overrides[name].startsWith('$')
+            )
+        ) {
+            // Une référence `$autre` ou sans dépendance directe garde son
+            // diagnostic propre plus bas ; toute autre forme est refusée ici.
+            // Un plancher figé hors de la table recréerait la classe de défaut
+            // que la règle dérivée supprime : aucun autre usage légitime.
+            errors.push(
+                `overrides.${name} : surcharge hors SECURITY_OVERRIDE_MINIMUMS refusée (seul l'alignement "$${name}" sur la dépendance directe est admis) ; correctif de sécurité : inscrire ${name} dans SECURITY_OVERRIDE_MINIMUMS ; sinon : retirer la surcharge`
+            );
+            continue;
+        }
         const requiredConsumers = requiredLockConsumers(lock, name);
         const prefix = `${name}@`;
         // Les identités font foi ; garder aussi la racine pour diagnostiquer
@@ -403,7 +440,9 @@ export function securityResolutionPolicyErrors(pkg, lock) {
     for (const name of Object.keys(lock?.overrides ?? {})) {
         if (!Object.hasOwn(overrides, name)) {
             errors.push(
-                `bun.lock matérialise encore overrides.${name}, absent de package.json : re-résoudre le verrou`
+                Object.hasOwn(pkg?.resolutions ?? {}, name)
+                    ? `bun.lock matérialise overrides.${name} depuis resolutions.${name} de package.json : retirer resolutions (seul overrides est admis), puis re-résoudre le verrou`
+                    : `bun.lock matérialise encore overrides.${name}, absent de package.json : re-résoudre le verrou`
             );
         }
     }

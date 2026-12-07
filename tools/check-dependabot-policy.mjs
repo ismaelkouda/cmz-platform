@@ -34,6 +34,7 @@ import { delegatedIgnorePolicy } from './nx-migration-plan.mjs';
 import { RUNTIME_IMAGES } from './runtime-version-policy.mjs';
 import {
     lockRangePolicyErrors,
+    SECURITY_OVERRIDE_MINIMUMS,
     securityResolutionPolicyErrors,
 } from './security-override-policy.mjs';
 
@@ -608,14 +609,22 @@ function main() {
             process.exit(2);
         }
     }
+    // Une même cause peut être levée par deux règles : une seule ligne.
     const errors = [
-        ...dependabotPolicyErrors(config, pkg, lock),
-        ...universalGroupPolicyErrors(config),
-        ...ignoredDependencyPolicyErrors(config, pkg, lock, migrationWorkflow),
-        ...securityResolutionPolicyErrors(pkg, lock),
-        ...lockRangePolicyErrors(pkg, lock),
-        ...nginxRelayPolicyErrors(config),
-        ...assigneePolicyErrors(config),
+        ...new Set([
+            ...dependabotPolicyErrors(config, pkg, lock),
+            ...universalGroupPolicyErrors(config),
+            ...ignoredDependencyPolicyErrors(
+                config,
+                pkg,
+                lock,
+                migrationWorkflow
+            ),
+            ...securityResolutionPolicyErrors(pkg, lock),
+            ...lockRangePolicyErrors(pkg, lock),
+            ...nginxRelayPolicyErrors(config),
+            ...assigneePolicyErrors(config),
+        ]),
     ];
 
     if (errors.length > 0) {
@@ -624,8 +633,12 @@ function main() {
         process.exit(1);
     }
 
+    const overrideNames = Object.keys(pkg.overrides ?? {});
+    const securityCount = overrideNames.filter((name) =>
+        Object.hasOwn(SECURITY_OVERRIDE_MINIMUMS, name)
+    ).length;
     console.log(
-        `✔ Dependabot : groupes '${REACT_GROUP}' et '${ANGULAR_GROUP}' atomiques ; mises à jour patch/minor regroupées par surface cohérente, puis par écosystème (${config.updates.length}) ; ${Object.keys(pkg.overrides ?? {}).length} override(s) de sécurité auto-actualisable(s) vérifié(s).`
+        `✔ Dependabot : groupes '${REACT_GROUP}' et '${ANGULAR_GROUP}' atomiques ; mises à jour patch/minor regroupées par surface cohérente, puis par écosystème (${config.updates.length}) ; ${securityCount} override(s) de sécurité auto-actualisable(s) vérifié(s), ${overrideNames.length - securityCount} alignement(s) natif(s) sur la dépendance directe (hors sécurité).`
     );
 }
 

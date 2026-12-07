@@ -384,16 +384,22 @@ test('MALFORME : verrou, record, clé et spécification incohérents sont rouges
         )
     );
 
+    // Clé dont l'identité ne correspond pas au nom de dépendance cherché :
+    // refusée par le résolveur commun (clé et record incohérents).
     const badKey = structuredClone(lock);
-    badKey.packages['wrong/dep'] = record('other', '1.0.0');
     badKey.packages.consumer[2].dependencies = { dep: '^9.0.0' };
-    badKey.packages['consumer/dep'] = record('dep', '9.0.0');
-    // Une clé dont l'identité ne correspond pas à son dernier segment est
-    // refusée par le résolveur commun quand elle sert de contexte.
-    badKey.packages['wrong/dep'][2] = { dependencies: { dep: '^1' } };
+    badKey.packages['consumer/dep'] = record('other', '9.0.0');
     assert.match(
         lockRangePolicyErrors(pkg, badKey).join('\n'),
-        /bun\.lock malformé : library dependency resolution: clé de paquet incohérente/
+        /bun\.lock malformé : library dependency resolution: clé de paquet incohérente avec son record : consumer\/dep/
+    );
+
+    // Contexte parent dont le record est illisible : remonter est impossible.
+    const badContext = structuredClone(lock);
+    badContext.packages['x/y'] = [42, '', { dependencies: { missing: '^1' } }];
+    assert.match(
+        lockRangePolicyErrors(pkg, badContext).join('\n'),
+        /bun\.lock malformé : library dependency resolution: record de paquet invalide : x\/y/
     );
 
     const badSpec = structuredClone(lock);
@@ -430,4 +436,365 @@ test('REEL : le package.json et le bun.lock du dépôt respectent la règle dér
             name
         );
     }
+});
+
+// ---------------------------------------------------------------------------
+// Corrections après relecture A et B.
+// ---------------------------------------------------------------------------
+
+// Verrou écrit par Bun pour {"@isaacs/cliui": "8.0.2", "nano":
+// "npm:nanoid@3.3.1"} : `bunx bun@<v> install --lockfile-only
+// --ignore-scripts`, avec <v> = 1.4.3, 1.4.4 et 1.4.5 (tables `packages`
+// identiques, intégrités retirées). La clé d'un alias porte le nom de l'ALIAS
+// (`string-width-cjs`) alors que l'identité est le vrai paquet
+// (`string-width@4.2.3`) ; ses dépendances imbriquées sont sous
+// `string-width-cjs/…`, et `is-fullwidth-code-point` est hissé à la racine.
+const BUN_ALIAS_PACKAGES = {
+    '@isaacs/cliui': [
+        '@isaacs/cliui@8.0.2',
+        '',
+        {
+            dependencies: {
+                'string-width': '^5.1.2',
+                'string-width-cjs': 'npm:string-width@^4.2.0',
+                'strip-ansi': '^7.0.1',
+                'strip-ansi-cjs': 'npm:strip-ansi@^6.0.1',
+                'wrap-ansi': '^8.1.0',
+                'wrap-ansi-cjs': 'npm:wrap-ansi@^7.0.0',
+            },
+        },
+    ],
+    'ansi-regex': ['ansi-regex@6.6.0', ''],
+    'ansi-styles': ['ansi-styles@6.2.3', ''],
+    'color-convert': [
+        'color-convert@2.0.1',
+        '',
+        { dependencies: { 'color-name': '~1.1.4' } },
+    ],
+    'color-name': ['color-name@1.1.4', ''],
+    eastasianwidth: ['eastasianwidth@0.2.0', ''],
+    'emoji-regex': ['emoji-regex@9.2.2', ''],
+    'is-fullwidth-code-point': ['is-fullwidth-code-point@3.0.0', ''],
+    nano: ['nanoid@3.3.1', '', { bin: { nanoid: 'bin/nanoid.cjs' } }],
+    'string-width': [
+        'string-width@5.1.2',
+        '',
+        {
+            dependencies: {
+                eastasianwidth: '^0.2.0',
+                'emoji-regex': '^9.2.2',
+                'strip-ansi': '^7.0.1',
+            },
+        },
+    ],
+    'string-width-cjs': [
+        'string-width@4.2.3',
+        '',
+        {
+            dependencies: {
+                'emoji-regex': '^8.0.0',
+                'is-fullwidth-code-point': '^3.0.0',
+                'strip-ansi': '^6.0.1',
+            },
+        },
+    ],
+    'strip-ansi': [
+        'strip-ansi@7.2.0',
+        '',
+        { dependencies: { 'ansi-regex': '^6.2.2' } },
+    ],
+    'strip-ansi-cjs': [
+        'strip-ansi@6.0.1',
+        '',
+        { dependencies: { 'ansi-regex': '^5.0.1' } },
+    ],
+    'wrap-ansi': [
+        'wrap-ansi@8.1.0',
+        '',
+        {
+            dependencies: {
+                'ansi-styles': '^6.1.0',
+                'string-width': '^5.0.1',
+                'strip-ansi': '^7.0.1',
+            },
+        },
+    ],
+    'wrap-ansi-cjs': [
+        'wrap-ansi@7.0.0',
+        '',
+        {
+            dependencies: {
+                'ansi-styles': '^4.0.0',
+                'string-width': '^4.1.0',
+                'strip-ansi': '^6.0.0',
+            },
+        },
+    ],
+    'string-width-cjs/emoji-regex': ['emoji-regex@8.0.0', ''],
+    'string-width-cjs/strip-ansi': [
+        'strip-ansi@6.0.1',
+        '',
+        { dependencies: { 'ansi-regex': '^5.0.1' } },
+    ],
+    'strip-ansi-cjs/ansi-regex': ['ansi-regex@5.0.1', ''],
+    'wrap-ansi-cjs/ansi-styles': [
+        'ansi-styles@4.3.0',
+        '',
+        { dependencies: { 'color-convert': '^2.0.1' } },
+    ],
+    'wrap-ansi-cjs/string-width': [
+        'string-width@4.2.3',
+        '',
+        {
+            dependencies: {
+                'emoji-regex': '^8.0.0',
+                'is-fullwidth-code-point': '^3.0.0',
+                'strip-ansi': '^6.0.1',
+            },
+        },
+    ],
+    'wrap-ansi-cjs/strip-ansi': [
+        'strip-ansi@6.0.1',
+        '',
+        { dependencies: { 'ansi-regex': '^5.0.1' } },
+    ],
+    'string-width-cjs/strip-ansi/ansi-regex': ['ansi-regex@5.0.1', ''],
+    'wrap-ansi-cjs/string-width/emoji-regex': ['emoji-regex@8.0.0', ''],
+    'wrap-ansi-cjs/strip-ansi/ansi-regex': ['ansi-regex@5.0.1', ''],
+};
+
+function bunAliasLock() {
+    return {
+        workspaces: {
+            '': {
+                name: 'essai-alias',
+                dependencies: {
+                    '@isaacs/cliui': '8.0.2',
+                    nano: 'npm:nanoid@3.3.1',
+                },
+            },
+        },
+        packages: structuredClone(BUN_ALIAS_PACKAGES),
+    };
+}
+
+test('ALIAS : un verrou Bun avec alias npm: à dépendances hissées n’est pas malformé (B1)', () => {
+    const lock = bunAliasLock();
+    const pkg = { overrides: {} };
+    assert.deepEqual(lockRangePolicyErrors(pkg, lock), []);
+    // L'alias est bien résolu, pas sauté : une dépendance imbriquée hors plage
+    // sous l'alias est nommée avec la clé d'alias.
+    lock.packages['string-width-cjs/emoji-regex'] = record(
+        'emoji-regex',
+        '9.2.2'
+    );
+    assert.deepEqual(lockRangePolicyErrors(pkg, lock), [
+        'string-width-cjs -> emoji-regex@^8.0.0 : résolu en string-width-cjs/emoji-regex@9.2.2, hors plage (verrou périmé : le re-résoudre)',
+    ]);
+});
+
+test('ALIAS : le minimum de sécurité suit l’identité d’un alias, pas son nom', () => {
+    const lock = bunAliasLock();
+    lock.packages.nano = record(NAME, '0.0.1');
+    const errors = securityResolutionPolicyErrors(
+        { devDependencies: {}, overrides: {} },
+        lock
+    ).join('\n');
+    assert.ok(
+        errors.includes(
+            `${NAME}@0.0.1 (packages["nano"]) est sous le plancher sûr ${MINIMUM}`
+        ),
+        errors
+    );
+});
+
+test('MALFORME : un même défaut atteint par plusieurs arêtes n’est dit qu’une fois (F05b)', () => {
+    const { pkg, lock } = edgeFixture();
+    // Le record du contexte est illisible : chacune de ses deux dépendances
+    // absentes remonte vers lui et lève la même erreur.
+    lock.packages.ctx = [
+        42,
+        '',
+        { dependencies: { first: '^1.0.0', second: '^1.0.0' } },
+    ];
+    assert.deepEqual(lockRangePolicyErrors(pkg, lock), [
+        'bun.lock malformé : library dependency resolution: record de paquet invalide : ctx',
+    ]);
+});
+
+test('MALFORME : packages illisible, une seule erreur au lieu d’un retrait par paquet gouverné (F12a)', () => {
+    const pkg = { devDependencies: {}, overrides: {} };
+    for (const packages of [[], 'texte', null]) {
+        const lock = { packages, workspaces: {} };
+        assert.equal(securityResolutionPolicyErrors(pkg, lock).length, 1);
+        assert.match(
+            securityResolutionPolicyErrors(pkg, lock)[0],
+            /packages doit être un objet/
+        );
+    }
+});
+
+// --- Surcharges hors de la table (B2, A R1, B R1) -------------------------
+
+const FOREIGN = 'fixture-foreign';
+
+function foreignFixture(range, installed) {
+    const { pkg, lock } = greenFixture([NAME]);
+    lock.packages[FOREIGN] = record(FOREIGN, installed);
+    lock.packages.needs = record('needs', '1.0.0', {
+        dependencies: { [FOREIGN]: '^4.0.0' },
+    });
+    pkg.overrides[FOREIGN] = range;
+    lock.overrides[FOREIGN] = range;
+    return { pkg, lock };
+}
+
+test('HORS TABLE : une surcharge caret inventée ne tait plus le contrôle des plages (F15b, F15c)', () => {
+    for (const range of ['^2.6.9', '^0.2.1']) {
+        const { pkg, lock } = foreignFixture(range, range.slice(1));
+        // Le contrôle des plages parle : l'arête n'est pas tolérée.
+        assert.deepEqual(lockRangePolicyErrors(pkg, lock), [
+            `needs -> ${FOREIGN}@^4.0.0 : résolu en ${FOREIGN}@${range.slice(1)}, hors plage (verrou périmé : le re-résoudre)`,
+        ]);
+        // Et la surcharge elle-même est refusée avec la consigne.
+        const errors = securityResolutionPolicyErrors(pkg, lock);
+        assert.ok(
+            errors.some(
+                (error) =>
+                    error.startsWith(
+                        `overrides.${FOREIGN} : surcharge hors SECURITY_OVERRIDE_MINIMUMS refusée`
+                    ) &&
+                    error.includes(
+                        `inscrire ${FOREIGN} dans SECURITY_OVERRIDE_MINIMUMS ; sinon : retirer la surcharge`
+                    )
+            ),
+            errors.join(' | ')
+        );
+    }
+});
+
+test('HORS TABLE : un plancher figé hors table est refusé même sans arête fautive (F16)', () => {
+    const { pkg, lock } = foreignFixture('^4.0.0', '4.1.0');
+    assert.deepEqual(lockRangePolicyErrors(pkg, lock), []);
+    assert.match(
+        securityResolutionPolicyErrors(pkg, lock).join('\n'),
+        /overrides\.fixture-foreign : surcharge hors SECURITY_OVERRIDE_MINIMUMS refusée/
+    );
+});
+
+test('HORS TABLE : exacte, objet, sélecteur ou tilde sont refusés, seul "$<nom>" est admis', () => {
+    for (const value of ['4.0.0', '~4.0.0', { '.': '^4.0.0' }, '*']) {
+        const { pkg, lock } = foreignFixture('^4.0.0', '4.1.0');
+        pkg.overrides[FOREIGN] = value;
+        assert.ok(
+            securityResolutionPolicyErrors(pkg, lock).some((error) =>
+                error.startsWith(
+                    `overrides.${FOREIGN} : surcharge hors SECURITY_OVERRIDE_MINIMUMS refusée`
+                )
+            ),
+            JSON.stringify(value)
+        );
+    }
+    const { pkg, lock } = foreignFixture('^4.0.0', '4.1.0');
+    pkg.devDependencies = { [FOREIGN]: '^4.0.0' };
+    pkg.overrides[FOREIGN] = `$${FOREIGN}`;
+    assert.deepEqual(securityResolutionPolicyErrors(pkg, lock), []);
+});
+
+// --- Champ resolutions (B R2) ----------------------------------------------
+
+test('RESOLUTIONS : le champ resolutions de package.json est interdit (F10a)', () => {
+    const { pkg, lock } = greenFixture();
+    pkg.resolutions = { [OTHER]: OTHER_MINIMUM };
+    assert.deepEqual(securityResolutionPolicyErrors(pkg, lock), [
+        'package.json resolutions est interdit : Bun lit aussi `resolutions` ; une seule source, `overrides`',
+    ]);
+    pkg.resolutions = {};
+    assert.equal(securityResolutionPolicyErrors(pkg, lock).length, 1);
+});
+
+test('RESOLUTIONS : un verrou qui matérialise resolutions conseille de retirer resolutions (F10b)', () => {
+    const { pkg, lock } = greenFixture([]);
+    pkg.resolutions = { [OTHER]: OTHER_MINIMUM };
+    lock.overrides[OTHER] = OTHER_MINIMUM;
+    const errors = securityResolutionPolicyErrors(pkg, lock);
+    assert.ok(
+        errors.some(
+            (error) =>
+                error.includes(`resolutions.${OTHER}`) &&
+                error.includes('retirer resolutions')
+        ),
+        errors.join(' | ')
+    );
+    assert.ok(
+        !errors.some((error) =>
+            error.endsWith('absent de package.json : re-résoudre le verrou')
+        )
+    );
+});
+
+// --- Tolérance par arête (A A2) --------------------------------------------
+
+test('ARETES A2 : vers un FORÇAGE, seule l’arête qui refuse le minimum est tolérée', () => {
+    const { pkg, lock } = greenFixture([NAME]);
+    // Un autre dépendant accepte le minimum mais exige PLUS que le verrou.
+    lock.packages.demanding = record('demanding', '1.0.0', {
+        dependencies: { [NAME]: `>${MINIMUM}` },
+    });
+    assert.deepEqual(lockRangePolicyErrors(pkg, lock), [
+        `demanding -> ${NAME}@>${MINIMUM} : résolu en ${NAME}@${MINIMUM}, hors plage (verrou périmé : le re-résoudre)`,
+    ]);
+    // L'arête qui refuse le minimum reste tolérée (fixture verte).
+    delete lock.packages.demanding;
+    assert.deepEqual(lockRangePolicyErrors(pkg, lock), []);
+});
+
+// --- Trous de test de B R3 --------------------------------------------------
+
+test('CLASSE R3 : un dépendant qui épingle EXACTEMENT le minimum ne rend pas un FORÇAGE (borne)', () => {
+    const lock = lockFixture();
+    lock.packages.exact = record('exact', '1.0.0', {
+        dependencies: { [NAME]: MINIMUM },
+    });
+    assert.equal(classifySecurityOverrides(lock)[NAME].kind, 'floor');
+    lock.packages.below = record('below', '1.0.0', {
+        dependencies: { [NAME]: `<${MINIMUM}` },
+    });
+    assert.equal(classifySecurityOverrides(lock)[NAME].kind, 'forcing');
+});
+
+test('PREVERSION R3 : comme Bun, une pré-version ne satisfait pas une plage sans pré-version', () => {
+    const { pkg, lock } = edgeFixture();
+    lock.packages.dep = record('dep', '2.2.0-beta.1');
+    assert.deepEqual(lockRangePolicyErrors(pkg, lock), [
+        'consumer -> dep@^2.0.0 : résolu en dep@2.2.0-beta.1, hors plage (verrou périmé : le re-résoudre)',
+    ]);
+    // Une plage qui nomme une pré-version de la même version l'accepte.
+    lock.packages.consumer[2].dependencies.dep = '^2.2.0-beta.0';
+    assert.deepEqual(lockRangePolicyErrors(pkg, lock), []);
+});
+
+test('CONTEXTE R3 : un workspace nommé résout dans son propre contexte avant la racine', () => {
+    const { pkg, lock } = edgeFixture();
+    lock.workspaces['libs/a'] = {
+        name: 'lib-a',
+        dependencies: { dep: '^3.0.0' },
+    };
+    lock.packages['lib-a'] = ['lib-a@workspace:libs/a'];
+    lock.packages['lib-a/dep'] = record('dep', '3.1.0');
+    assert.deepEqual(lockRangePolicyErrors(pkg, lock), []);
+    lock.packages['lib-a/dep'] = record('dep', '1.0.0');
+    assert.deepEqual(lockRangePolicyErrors(pkg, lock), [
+        'workspace:libs/a -> dep@^3.0.0 : résolu en lib-a/dep@1.0.0, hors plage (verrou périmé : le re-résoudre)',
+    ]);
+});
+
+test('OBJET R3 : un objet dans lock.overrides ne matérialise pas une surcharge de chaîne', () => {
+    const { pkg, lock } = greenFixture([NAME]);
+    lock.overrides[NAME] = { '.': `^${MINIMUM}` };
+    assert.ok(
+        securityResolutionPolicyErrors(pkg, lock).includes(
+            `bun.lock ne matérialise pas exactement overrides.${NAME}`
+        )
+    );
 });

@@ -92,14 +92,28 @@ test('REFERENCE refuse un autre nom et une référence sans dépendance directe'
     );
 });
 
+// Réécrit : le test protégeait « un caret littéral désaligné de la dépendance
+// directe est refusé » (PR 322). Un littéral hors table, aligné ou non, est
+// désormais refusé ; le désalignement se retrouve sur le seul cas admis, la
+// référence "$vite", dont le verrou doit matérialiser la plage directe exacte.
 test('REFERENCE refuse le caret désaligné de la PR322 même si le lock le satisfait', () => {
     const { pkg, lock } = overrideFixture('vite', '^8.3.4', '8.3.5');
     pkg.devDependencies.vite = '^8.3.5';
+    const literal = securityResolutionPolicyErrors(pkg, lock).join('\n');
+    assert.match(literal, /surcharge hors SECURITY_OVERRIDE_MINIMUMS refusée/);
+    assert.match(literal, /inscrire vite dans SECURITY_OVERRIDE_MINIMUMS/);
+    pkg.overrides.vite = '^8.3.5';
+    lock.overrides.vite = '^8.3.5';
     assert.match(
         securityResolutionPolicyErrors(pkg, lock).join('\n'),
-        /doit reprendre exactement devDependencies.vite/
+        /surcharge hors SECURITY_OVERRIDE_MINIMUMS refusée/
     );
-    pkg.overrides.vite = '^8.3.5';
+    pkg.overrides.vite = '$vite';
+    lock.overrides.vite = '^8.3.4';
+    assert.match(
+        securityResolutionPolicyErrors(pkg, lock).join('\n'),
+        /ne matérialise pas exactement overrides.vite/
+    );
     lock.overrides.vite = '^8.3.5';
     assert.deepEqual(securityResolutionPolicyErrors(pkg, lock), []);
 });
