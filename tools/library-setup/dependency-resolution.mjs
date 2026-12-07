@@ -208,14 +208,17 @@ export function resolveLockKey(packages, parentKey, name, spec) {
             if (!identity || identity.name !== name) {
                 fail(`clé de paquet incohérente avec son record : ${key}`);
             }
-            // Même politique pré-version que Bun
-            // (`Bun.semver.satisfies('1.1.0-beta.1', '^1.0.0')` rend false) et
-            // que les autres contrôles de bibliothèques : includePrerelease
-            // false, pour ne pas accepter ce que l'installeur refuse.
+            // Politique pré-version historique du résolveur partagé :
+            // includePrerelease true. La qualification des pairs de l'espace
+            // d'application en dépend (#262 ; test « respecte includePrerelease
+            // pour une version dans la plage »). Elle est plus souple que Bun
+            // (`Bun.semver.satisfies('1.1.0-beta.1', '^1.0.0')` rend false),
+            // mais Bun ne produit pas un tel verrou : la différence est
+            // documentée et testée, pas corrigée ici (lot SURCHARGES).
             if (
                 range &&
                 !semver.satisfies(identity.version, range, {
-                    includePrerelease: false,
+                    includePrerelease: true,
                 })
             ) {
                 throw new LockRangeError(key, identity.version, name, spec);

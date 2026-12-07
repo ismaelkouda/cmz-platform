@@ -763,15 +763,17 @@ test('CLASSE R3 : un dépendant qui épingle EXACTEMENT le minimum ne rend pas u
     assert.equal(classifySecurityOverrides(lock)[NAME].kind, 'forcing');
 });
 
-test('PREVERSION R3 : comme Bun, une pré-version ne satisfait pas une plage sans pré-version', () => {
+test('PREVERSION R3 : politique pré-version du résolveur partagé (includePrerelease true, #262)', () => {
     const { pkg, lock } = edgeFixture();
+    // Dans la plage : acceptée, comme le résolveur partagé l'accepte pour les
+    // pairs (#262). Plus souple que Bun, qui ne produit pas un tel verrou.
     lock.packages.dep = record('dep', '2.2.0-beta.1');
-    assert.deepEqual(lockRangePolicyErrors(pkg, lock), [
-        'consumer -> dep@^2.0.0 : résolu en dep@2.2.0-beta.1, hors plage (verrou périmé : le re-résoudre)',
-    ]);
-    // Une plage qui nomme une pré-version de la même version l'accepte.
-    lock.packages.consumer[2].dependencies.dep = '^2.2.0-beta.0';
     assert.deepEqual(lockRangePolicyErrors(pkg, lock), []);
+    // Hors de la plage : refusée, pré-version ou non.
+    lock.packages.dep = record('dep', '3.0.0-beta.1');
+    assert.deepEqual(lockRangePolicyErrors(pkg, lock), [
+        'consumer -> dep@^2.0.0 : résolu en dep@3.0.0-beta.1, hors plage (verrou périmé : le re-résoudre)',
+    ]);
 });
 
 test('CONTEXTE R3 : un workspace nommé résout dans son propre contexte avant la racine', () => {

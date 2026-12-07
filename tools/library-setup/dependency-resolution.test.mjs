@@ -462,11 +462,14 @@ test('résolveur exporté : une clé est un chemin de noms de dépendance (alias
     );
 });
 
-test('résolveur exporté : même politique pré-version que Bun (includePrerelease false)', () => {
+test('résolveur exporté : politique pré-version historique (includePrerelease true, #262)', () => {
+    // Plus souple que Bun, qui refuse 1.1.0-beta.1 pour ^1.0.0 ; Bun ne
+    // produit pas un tel verrou. Hors de la plage, la pré-version reste refusée.
     const packages = { dep: ['dep@1.1.0-beta.1'] };
+    assert.equal(resolveLockKey(packages, '', 'dep', '^1.0.0'), 'dep');
+    assert.equal(resolveLockKey(packages, '', 'dep', '^1.1.0-beta.0'), 'dep');
     assert.throws(
-        () => resolveLockKey(packages, '', 'dep', '^1.0.0'),
+        () => resolveLockKey(packages, '', 'dep', '^2.0.0'),
         LockRangeError
     );
-    assert.equal(resolveLockKey(packages, '', 'dep', '^1.1.0-beta.0'), 'dep');
 });
