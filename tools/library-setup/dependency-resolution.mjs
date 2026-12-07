@@ -183,12 +183,13 @@ export class LockRangeError extends Error {
 function owningContext(packages, key) {
     const identity = packageNameFromRecord(packages[key]);
     if (!identity) fail(`record de paquet invalide : ${key}`);
-    if (key === identity.name) return '';
-    const suffix = `/${identity.name}`;
-    if (!key.endsWith(suffix)) {
-        fail(`clé de paquet incohérente avec son identité : ${key}`);
-    }
-    return key.slice(0, -suffix.length);
+    // Une clé du verrou est un chemin de NOMS DE DÉPENDANCE (alias `npm:`
+    // compris), pas de noms d'identité : `string-width-cjs/emoji-regex` est
+    // sous le record `string-width-cjs`, dont l'identité est `string-width`.
+    // Le contexte parent est donc la clé sans son dernier segment, en gardant
+    // les portées `@scope/nom` entières.
+    const segments = key.match(/@[^/]+\/[^/]+|[^/]+/g) ?? [];
+    return segments.slice(0, -1).join('/');
 }
 
 export function resolveLockKey(packages, parentKey, name, spec) {
@@ -207,10 +208,14 @@ export function resolveLockKey(packages, parentKey, name, spec) {
             if (!identity || identity.name !== name) {
                 fail(`clé de paquet incohérente avec son record : ${key}`);
             }
+            // Même politique pré-version que Bun
+            // (`Bun.semver.satisfies('1.1.0-beta.1', '^1.0.0')` rend false) et
+            // que les autres contrôles de bibliothèques : includePrerelease
+            // false, pour ne pas accepter ce que l'installeur refuse.
             if (
                 range &&
                 !semver.satisfies(identity.version, range, {
-                    includePrerelease: true,
+                    includePrerelease: false,
                 })
             ) {
                 throw new LockRangeError(key, identity.version, name, spec);

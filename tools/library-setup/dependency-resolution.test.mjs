@@ -408,3 +408,65 @@ test('résolveur exporté : arêtes typées, plage violée distincte d un verrou
             /incohérente/.test(error.message)
     );
 });
+
+test('résolveur exporté : une clé est un chemin de noms de dépendance (alias npm:, portées)', () => {
+    // Disposition écrite par Bun pour un alias à dépendances hissées : la clé
+    // `string-width-cjs` a pour identité `string-width@4.2.3`.
+    const packages = {
+        'is-fullwidth-code-point': ['is-fullwidth-code-point@3.0.0'],
+        'string-width-cjs': ['string-width@4.2.3'],
+        'string-width-cjs/emoji-regex': ['emoji-regex@8.0.0'],
+        '@scope/outer': ['@scope/outer@1.0.0'],
+        '@scope/outer/@scope/inner': ['@scope/inner@2.0.0'],
+        '@scope/inner': ['@scope/inner@1.0.0'],
+        '@scope/outer/leaf': ['leaf@1.0.0'],
+        'other-alias': ['real@1.0.0'],
+    };
+    // Dépendance hissée à la racine, vue depuis le contexte d'un alias.
+    assert.equal(
+        resolveLockKey(
+            packages,
+            'string-width-cjs',
+            'is-fullwidth-code-point',
+            '^3.0.0'
+        ),
+        'is-fullwidth-code-point'
+    );
+    assert.equal(
+        resolveLockKey(packages, 'string-width-cjs', 'emoji-regex', '^8.0.0'),
+        'string-width-cjs/emoji-regex'
+    );
+    // Contexte scopé : la portée `@scope/nom` reste un seul segment.
+    assert.equal(
+        resolveLockKey(packages, '@scope/outer', '@scope/inner', '^2.0.0'),
+        '@scope/outer/@scope/inner'
+    );
+    assert.throws(
+        () =>
+            resolveLockKey(packages, '@scope/outer', '@scope/inner', '^1.0.0'),
+        (error) =>
+            error instanceof LockRangeError &&
+            error.key === '@scope/outer/@scope/inner'
+    );
+    // Remontée depuis un contexte scopé imbriqué : le parent est
+    // `@scope/outer`, pas `@scope/outer/@scope`.
+    assert.equal(
+        resolveLockKey(packages, '@scope/outer/@scope/inner', 'leaf', '^1.0.0'),
+        '@scope/outer/leaf'
+    );
+    // Un vrai verrou malformé reste refusé : record de contexte illisible.
+    assert.throws(
+        () =>
+            resolveLockKey({ 'bad/ctx': [42] }, 'bad/ctx', 'missing', '^1.0.0'),
+        /record de paquet invalide : bad\/ctx/
+    );
+});
+
+test('résolveur exporté : même politique pré-version que Bun (includePrerelease false)', () => {
+    const packages = { dep: ['dep@1.1.0-beta.1'] };
+    assert.throws(
+        () => resolveLockKey(packages, '', 'dep', '^1.0.0'),
+        LockRangeError
+    );
+    assert.equal(resolveLockKey(packages, '', 'dep', '^1.1.0-beta.0'), 'dep');
+});
