@@ -65,10 +65,7 @@
     "date-fns",
     "exceljs",
     "i18next",
-    "ol",
-    "eslint-plugin-import",
-    "eslint-plugin-jsx-a11y",
-    "eslint-plugin-react"
+    "ol"
   ],
   "ignoreBinaries": ["semgrep", "mkfifo"],
   "rules": {
