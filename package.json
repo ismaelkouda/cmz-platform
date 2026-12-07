@@ -181,7 +181,7 @@
     "@nx/vite": "24.1.1",
     "@nx/vitest": "24.1.1",
     "@nx/web": "24.1.1",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@schematics/angular": "catalog:tooling",
     "@swc/core": "~1.16.22",
     "@swc/helpers": "~0.5.24",
