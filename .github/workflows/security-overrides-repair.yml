@@ -84,7 +84,7 @@ jobs:
         if: steps.pending.outputs.open == 'false'
         run: bun install --frozen-lockfile --ignore-scripts
 
-      - name: Réparer uniquement les overrides high/critical
+      - name: Réparer uniquement les paquets gouvernés high/critical
         if: steps.pending.outputs.open == 'false'
         id: repair
         run: bun run repair:security-overrides

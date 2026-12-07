@@ -19,7 +19,9 @@ import {
     validateAuditExceptions,
     workflowAuditViolations,
 } from './audit-exceptions.mjs';
+import { SECURITY_OVERRIDE_MINIMUMS } from './check-dependabot-policy.mjs';
 import {
+    governedRepairScope,
     repairSecurityOverrides,
     securityRepairPlan,
 } from './repair-security-overrides.mjs';
@@ -105,6 +107,63 @@ test('refuse un nom de paquet qui pourrait devenir une option de commande', () =
                 { '--config': '^1.0.0' }
             ),
         /nom de paquet audit non sûr/
+    );
+});
+
+test('PLANCHER : un paquet à minimum sans surcharge reste réparable, dérivé de la table', () => {
+    for (const name of Object.keys(SECURITY_OVERRIDE_MINIMUMS)) {
+        const plan = securityRepairPlan(
+            { [name]: [high()] },
+            governedRepairScope({})
+        );
+        assert.deepEqual(plan.repairable, [name], name);
+        assert.deepEqual(plan.unsupported, [], name);
+    }
+    // Un paquet hors table et sans surcharge reste refusé nommément.
+    assert.deepEqual(
+        securityRepairPlan({ axios: [high()] }, governedRepairScope({}))
+            .unsupported,
+        ['axios']
+    );
+    // Les surcharges déclarées s'ajoutent à la table, sans la retirer.
+    assert.deepEqual(
+        Object.keys(governedRepairScope({ axios: '^1.20.0' })).sort(),
+        [...Object.keys(SECURITY_OVERRIDE_MINIMUMS), 'axios'].sort()
+    );
+});
+
+test('PLANCHER : la réparation ne laisse jamais une surcharge ajoutée par Bun sur un plancher', (t) => {
+    const [name] = Object.keys(SECURITY_OVERRIDE_MINIMUMS);
+    const fixture = repairFixture(t, { overrides: { axios: '^1.20.0' } });
+    let auditCount = 0;
+    const runCommand = (_command, args) => {
+        if (args[0] === 'audit') {
+            auditCount += 1;
+            return auditCount === 1
+                ? JSON.stringify({ [name]: [high()] })
+                : '{}';
+        }
+        // Bun ajoute une surcharge au manifeste pendant la mise à jour.
+        writeFileSync(
+            fixture.packagePath,
+            JSON.stringify({
+                overrides: { axios: '^1.20.0', [name]: '^9.9.9' },
+            })
+        );
+        writeFileSync(fixture.lockPath, 'lock-after\n');
+        return '';
+    };
+    assert.deepEqual(
+        repairSecurityOverrides(fixture.root, { runCommand, exceptions: [] }),
+        { repaired: true, packages: [name] }
+    );
+    assert.deepEqual(readFileSync(fixture.packagePath), fixture.packageBytes);
+    assert.equal(
+        Object.hasOwn(
+            JSON.parse(readFileSync(fixture.packagePath, 'utf8')).overrides,
+            name
+        ),
+        false
     );
 });
 

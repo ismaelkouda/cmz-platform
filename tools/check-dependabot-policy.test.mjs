@@ -22,6 +22,7 @@ import './check-dependabot-peer-policy.test.mjs';
 import './check-dependabot-universal-group.test.mjs';
 import './check-dependabot-policy-cli.test.mjs';
 import './check-dependabot-assignees.test.mjs';
+import './check-dependabot-policy-derived.test.mjs';
 
 test('accepte un groupe React complet et des runtimes alignés', () => {
     const { config, pkg, lock } = fixture();
@@ -100,23 +101,34 @@ test('refuse un élargissement de bloc non formalisé', () => {
     );
 });
 
-function securityFixture() {
+// Un paquet de SECURITY_OVERRIDE_MINIMUMS est un FORÇAGE quand un dépendant
+// requis refuse toute version sûre, un PLANCHER sinon. La fixture rend chaque
+// paquet FORÇAGE par un dépendant optionnel qui exige une plage sous le
+// minimum (les dépendances optionnelles ne comptent pas pour
+// requiredLockConsumers) ; `floors` retire ce dépendant et la surcharge.
+function securityFixture({ floors = [] } = {}) {
+    const forcing = Object.entries(SECURITY_OVERRIDE_MINIMUMS).filter(
+        ([name]) => !floors.includes(name)
+    );
     const overrides = Object.fromEntries(
-        Object.entries(SECURITY_OVERRIDE_MINIMUMS).map(([name, minimum]) => [
+        forcing.map(([name, minimum]) => [name, `^${minimum}`])
+    );
+    const packages = Object.fromEntries(
+        Object.entries(SECURITY_OVERRIDE_MINIMUMS).map(([name, version]) => [
             name,
-            `^${minimum}`,
+            [`${name}@${version}`],
         ])
     );
+    for (const [name, minimum] of forcing) {
+        packages[`blocker-${name}`] = [
+            `blocker-${name}@1.0.0`,
+            '',
+            { optionalDependencies: { [name]: `<${minimum}` } },
+        ];
+    }
     return {
         pkg: { devDependencies: {}, overrides },
-        lock: {
-            overrides: { ...overrides },
-            packages: Object.fromEntries(
-                Object.entries(SECURITY_OVERRIDE_MINIMUMS).map(
-                    ([name, version]) => [name, [`${name}@${version}`]]
-                )
-            ),
-        },
+        lock: { overrides: { ...overrides }, packages },
     };
 }
 
@@ -139,13 +151,16 @@ test('refuse un pin exact pour chacun des minimums gouvernés', () => {
     }
 });
 
+// Gouvernance #198, réécrite par la règle dérivée : le test protégeait « pas de
+// plancher exact ajouté hors de la table » ; toute surcharge hors table, sauf
+// l'alignement natif "$<nom>", est désormais refusée (exacte ou caret).
 test('refuse aussi un plancher exact ajouté hors de la table des minimums', () => {
     const { pkg, lock } = securityFixture();
     pkg.overrides['fixture-floor'] = '2.0.0';
     lock.overrides['fixture-floor'] = '2.0.0';
     lock.packages['fixture-floor'] = ['fixture-floor@2.0.0'];
     assert.deepEqual(securityResolutionPolicyErrors(pkg, lock), [
-        'overrides.fixture-floor doit être un plancher caret auto-actualisable, trouvé 2.0.0',
+        'overrides.fixture-floor : surcharge hors SECURITY_OVERRIDE_MINIMUMS refusée (seul l\'alignement "$fixture-floor" sur la dépendance directe est admis) ; correctif de sécurité : inscrire fixture-floor dans SECURITY_OVERRIDE_MINIMUMS ; sinon : retirer la surcharge',
     ]);
 });
 
@@ -158,20 +173,22 @@ test('refuse une résolution transitive sous son minimum de sécurité', () => {
     );
 });
 
+// Réécrit : le test protégeait « une résolution qui ne satisfait pas la plage
+// de sa surcharge est refusée » sur une surcharge hors table (désormais
+// refusée en soi) ; la même garde est prouvée sur l'alignement gouverné
+// "$<nom>", seule surcharge hors table encore admise.
 test('refuse une résolution qui ne satisfait pas la plage déclarée', () => {
-    const { pkg, lock } = securityFixture();
-    pkg.overrides['fixture-floor'] = '^2.0.0';
-    lock.overrides['fixture-floor'] = '^2.0.0';
-    lock.packages['fixture-floor'] = ['fixture-floor@1.0.0'];
+    const { pkg, lock } = overrideFixture('fixture-floor', '^2.0.0', '1.0.0');
     assert.deepEqual(securityResolutionPolicyErrors(pkg, lock), [
         'fixture-floor@1.0.0 ne respecte pas ^2.0.0',
     ]);
 });
 
+// Réécrit : le test protégeait « une surcharge dormante sans consommateur
+// requis est nommée et à retirer » ; vrai pour l'alignement gouverné.
 test('refuse et nomme un plancher dormant sans consommateur requis', () => {
-    const { pkg, lock } = securityFixture();
-    pkg.overrides['fixture-floor'] = '^2.0.0';
-    lock.overrides['fixture-floor'] = '^2.0.0';
+    const { pkg, lock } = overrideFixture('fixture-floor', '^2.0.0', '2.0.0');
+    delete lock.packages['fixture-floor'];
     assert.deepEqual(requiredLockConsumers(lock, 'fixture-floor'), []);
     assert.deepEqual(securityResolutionPolicyErrors(pkg, lock), [
         'overrides.fixture-floor doit être retiré : paquet absent de packages dans bun.lock',
@@ -284,9 +301,13 @@ test("refuse un lockfile qui ne matérialise pas exactement l'override", () => {
     );
 });
 
+// Seule surcharge hors table admise : l'alignement natif "$<nom>" sur la
+// dépendance directe du même nom (cas de vite). Le verrou la matérialise avec
+// la plage de la dépendance directe.
 function overrideFixture(name, range, version) {
     const { pkg, lock } = securityFixture();
-    pkg.overrides[name] = range;
+    pkg.devDependencies[name] = range;
+    pkg.overrides[name] = '$' + name;
     lock.overrides[name] = range;
     lock.packages[name] = [name + '@' + version];
     return { pkg, lock };

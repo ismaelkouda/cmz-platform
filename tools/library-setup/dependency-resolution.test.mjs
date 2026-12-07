@@ -10,7 +10,10 @@ import {
     applyDependencyOverlay,
     bunInstallArgv,
     dependencyClosureSha256,
+    dependencyEdges,
     dependencyProjectionSha256,
+    LockRangeError,
+    resolveLockKey,
     updateRootManifest,
     validateLockEvolution,
 } from './dependency-resolution.mjs';
@@ -355,5 +358,118 @@ test('overlay clos remplace uniquement package.json et bun.lock puis revérifie 
                 'bun.lock': lock,
             }),
         /OID différent du tree/
+    );
+});
+
+test('résolveur exporté : arêtes typées, plage violée distincte d un verrou malformé', () => {
+    const record = [
+        'parent@1.0.0',
+        '',
+        {
+            dependencies: { a: '^1.0.0' },
+            optionalDependencies: { b: '^2.0.0' },
+            peerDependencies: { c: '^3.0.0' },
+            optionalPeers: ['c'],
+        },
+    ];
+    assert.deepEqual(dependencyEdges(record), [
+        { name: 'a', spec: '^1.0.0', optional: false, kind: 'dependencies' },
+        {
+            name: 'b',
+            spec: '^2.0.0',
+            optional: true,
+            kind: 'optionalDependencies',
+        },
+        { name: 'c', spec: '^3.0.0', optional: true, kind: 'peerDependencies' },
+    ]);
+    assert.deepEqual(dependencyEdges(['x@1.0.0']), []);
+
+    const packages = {
+        parent: record,
+        a: ['a@1.5.0'],
+        'parent/b': ['b@2.1.0'],
+    };
+    assert.equal(resolveLockKey(packages, 'parent', 'a', '^1.0.0'), 'a');
+    assert.equal(resolveLockKey(packages, 'parent', 'b', '^2.0.0'), 'parent/b');
+    assert.equal(resolveLockKey(packages, 'parent', 'absent', '^1.0.0'), null);
+    assert.throws(
+        () => resolveLockKey(packages, 'parent', 'a', '^2.0.0'),
+        (error) =>
+            error instanceof LockRangeError &&
+            error.key === 'a' &&
+            error.version === '1.5.0' &&
+            error.message ===
+                'library dependency resolution: a@1.5.0 ne satisfait pas a@^2.0.0'
+    );
+    assert.throws(
+        () => resolveLockKey({ 'x/a': ['b@1.0.0'] }, 'x', 'a', '^1.0.0'),
+        (error) =>
+            !(error instanceof LockRangeError) &&
+            /incohérente/.test(error.message)
+    );
+});
+
+test('résolveur exporté : une clé est un chemin de noms de dépendance (alias npm:, portées)', () => {
+    // Disposition écrite par Bun pour un alias à dépendances hissées : la clé
+    // `string-width-cjs` a pour identité `string-width@4.2.3`.
+    const packages = {
+        'is-fullwidth-code-point': ['is-fullwidth-code-point@3.0.0'],
+        'string-width-cjs': ['string-width@4.2.3'],
+        'string-width-cjs/emoji-regex': ['emoji-regex@8.0.0'],
+        '@scope/outer': ['@scope/outer@1.0.0'],
+        '@scope/outer/@scope/inner': ['@scope/inner@2.0.0'],
+        '@scope/inner': ['@scope/inner@1.0.0'],
+        '@scope/outer/leaf': ['leaf@1.0.0'],
+        'other-alias': ['real@1.0.0'],
+    };
+    // Dépendance hissée à la racine, vue depuis le contexte d'un alias.
+    assert.equal(
+        resolveLockKey(
+            packages,
+            'string-width-cjs',
+            'is-fullwidth-code-point',
+            '^3.0.0'
+        ),
+        'is-fullwidth-code-point'
+    );
+    assert.equal(
+        resolveLockKey(packages, 'string-width-cjs', 'emoji-regex', '^8.0.0'),
+        'string-width-cjs/emoji-regex'
+    );
+    // Contexte scopé : la portée `@scope/nom` reste un seul segment.
+    assert.equal(
+        resolveLockKey(packages, '@scope/outer', '@scope/inner', '^2.0.0'),
+        '@scope/outer/@scope/inner'
+    );
+    assert.throws(
+        () =>
+            resolveLockKey(packages, '@scope/outer', '@scope/inner', '^1.0.0'),
+        (error) =>
+            error instanceof LockRangeError &&
+            error.key === '@scope/outer/@scope/inner'
+    );
+    // Remontée depuis un contexte scopé imbriqué : le parent est
+    // `@scope/outer`, pas `@scope/outer/@scope`.
+    assert.equal(
+        resolveLockKey(packages, '@scope/outer/@scope/inner', 'leaf', '^1.0.0'),
+        '@scope/outer/leaf'
+    );
+    // Un vrai verrou malformé reste refusé : record de contexte illisible.
+    assert.throws(
+        () =>
+            resolveLockKey({ 'bad/ctx': [42] }, 'bad/ctx', 'missing', '^1.0.0'),
+        /record de paquet invalide : bad\/ctx/
+    );
+});
+
+test('résolveur exporté : politique pré-version historique (includePrerelease true, #262)', () => {
+    // Plus souple que Bun, qui refuse 1.1.0-beta.1 pour ^1.0.0 ; Bun ne
+    // produit pas un tel verrou. Hors de la plage, la pré-version reste refusée.
+    const packages = { dep: ['dep@1.1.0-beta.1'] };
+    assert.equal(resolveLockKey(packages, '', 'dep', '^1.0.0'), 'dep');
+    assert.equal(resolveLockKey(packages, '', 'dep', '^1.1.0-beta.0'), 'dep');
+    assert.throws(
+        () => resolveLockKey(packages, '', 'dep', '^2.0.0'),
+        LockRangeError
     );
 });
