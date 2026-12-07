@@ -5,11 +5,12 @@
  * React et React DOM sont publiés comme une unité de compatibilité stricte :
  * une PR qui ne met à jour qu'un des deux rend les tests React inexécutables.
  * Le groupe inclut leurs types afin de conserver une seule revue cohérente.
- * Les overrides transitifs sont des planchers caret ; une référence directe
- * reprend le plancher caret du manifeste. Le lockfile reste
- * reproductible, tandis que Dependabot peut appliquer les futurs correctifs
- * patch/minor sans qu'un pin exact vulnérable bloque silencieusement la mise à
- * jour.
+ * Les overrides transitifs sont des planchers caret, et seulement quand un
+ * dépendant refuse toute version sûre (FORÇAGE, règle dérivée du verrou dans
+ * security-override-policy.mjs) ; une référence directe reprend le plancher
+ * caret du manifeste. Le lockfile reste reproductible, tandis que Dependabot
+ * peut appliquer les futurs correctifs patch/minor sans qu'un pin exact
+ * vulnérable bloque silencieusement la mise à jour.
  *
  * Chaque PR coûte une CI complète et une fusion sur une `main` qui exige une
  * branche à jour : chaque écosystème regroupe donc toutes ses autres mises à
@@ -31,6 +32,22 @@ import { parseJsonc } from './check-library-setup-deps.mjs';
 import { nginxRelayPolicyErrors } from './dependabot-nginx-relay-policy.mjs';
 import { delegatedIgnorePolicy } from './nx-migration-plan.mjs';
 import { RUNTIME_IMAGES } from './runtime-version-policy.mjs';
+import {
+    lockRangePolicyErrors,
+    SECURITY_OVERRIDE_MINIMUMS,
+    securityResolutionPolicyErrors,
+} from './security-override-policy.mjs';
+
+// Les règles de surcharge vivent dans security-override-policy.mjs ; ce point
+// d'entrée les ré-exporte pour ses consommateurs et ses tests.
+export {
+    classifySecurityOverrides,
+    lockRangePolicyErrors,
+    lockSpecRange,
+    requiredLockConsumers,
+    SECURITY_OVERRIDE_MINIMUMS,
+    securityResolutionPolicyErrors,
+} from './security-override-policy.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const REACT_GROUP = 'react';
@@ -70,48 +87,6 @@ export const UNIVERSAL_GROUP_EXCLUSIONS = Object.freeze({
         Object.values(RUNTIME_IMAGES).map((image) => image.name)
     ),
 });
-export const SECURITY_OVERRIDE_MINIMUMS = Object.freeze({
-    'brace-expansion': '5.0.12',
-    'fast-uri': '4.1.5',
-    nanoid: '3.3.19',
-    'smol-toml': '1.8.1',
-    'js-yaml': '4.3.2',
-    undici: '8.12.2',
-    browserslist: '4.28.8',
-    qs: '6.16.0',
-    'source-map-js': '1.2.2',
-    'follow-redirects': '1.16.2',
-});
-
-/**
- * Retourne uniquement les consommateurs qui exigent réellement le paquet.
- * Les peerDependencies (dont les optionalPeers Bun) décrivent une capacité
- * offerte par l'hôte, pas un nœud nécessairement installé. Ce diagnostic ne
- * permet pas de conserver un plancher dont le paquet n'est pas installé.
- * Les dépendances optionnelles sont elles aussi autorisées à manquer.
- */
-export function requiredLockConsumers(lock, dependencyName) {
-    const consumers = [];
-    for (const [workspaceName, workspace] of Object.entries(
-        lock?.workspaces ?? {}
-    )) {
-        for (const field of ['dependencies', 'devDependencies']) {
-            if (Object.hasOwn(workspace?.[field] ?? {}, dependencyName)) {
-                consumers.push(`workspace:${workspaceName || '/'}`);
-            }
-        }
-    }
-    for (const [packageName, entry] of Object.entries(lock?.packages ?? {})) {
-        const dependencies = Array.isArray(entry)
-            ? entry[2]?.dependencies
-            : undefined;
-        if (dependencies && Object.hasOwn(dependencies, dependencyName)) {
-            consumers.push(packageName);
-        }
-    }
-    return [...new Set(consumers)].sort();
-}
-
 function dependencyVersion(pkg, name) {
     return pkg.dependencies?.[name] ?? pkg.devDependencies?.[name];
 }
@@ -589,148 +564,6 @@ export function ignoredVersionPolicyErrors(config, lock) {
     return errors;
 }
 
-/**
- * Vérifie les planchers des paquets installés et leur résolution sûre.
- * Un paquet absent sans consommateur requis impose de retirer les entrées
- * encore présentes ; avec un consommateur requis, le verrou est incohérent.
- */
-export function securityResolutionPolicyErrors(pkg, lock) {
-    const errors = [];
-    const overrides = pkg?.overrides ?? {};
-
-    const names = new Set([
-        ...Object.keys(SECURITY_OVERRIDE_MINIMUMS),
-        ...Object.keys(overrides),
-    ]);
-    for (const name of names) {
-        const minimum = Object.hasOwn(SECURITY_OVERRIDE_MINIMUMS, name)
-            ? SECURITY_OVERRIDE_MINIMUMS[name]
-            : undefined;
-        const hasOverride = Object.hasOwn(overrides, name);
-        const requiredConsumers = requiredLockConsumers(lock, name);
-        const prefix = `${name}@`;
-        // Les identités font foi ; garder aussi la racine pour diagnostiquer
-        // son entrée malformée, même si une copie imbriquée est conforme.
-        const resolutions = Object.entries(lock?.packages ?? {}).filter(
-            ([key, entry]) =>
-                key === name ||
-                (Array.isArray(entry) &&
-                    typeof entry[0] === 'string' &&
-                    entry[0].startsWith(prefix))
-        );
-        if (resolutions.length === 0) {
-            if (requiredConsumers.length > 0) {
-                errors.push(
-                    `bun.lock incohérent : ${name} absent de packages, requis par: ${requiredConsumers.join(', ')}`
-                );
-            } else {
-                const obsolete = [
-                    ...(hasOverride ? [`overrides.${name}`] : []),
-                    ...(minimum ? [`SECURITY_OVERRIDE_MINIMUMS.${name}`] : []),
-                ];
-                errors.push(
-                    `${obsolete.join(' et ')} ${obsolete.length > 1 ? 'doivent être retirés' : 'doit être retiré'} : paquet absent de packages dans bun.lock`
-                );
-            }
-            continue;
-        }
-        if (minimum) {
-            const expectedRange = `^${minimum}`;
-            if (overrides[name] !== expectedRange) {
-                errors.push(
-                    `overrides.${name} doit valoir '${expectedRange}' (plancher corrigé auto-actualisable), trouvé ${String(overrides[name])}`
-                );
-            }
-            const directFields = [
-                'dependencies',
-                'devDependencies',
-                'optionalDependencies',
-            ].filter((field) => Object.hasOwn(pkg?.[field] ?? {}, name));
-            if (directFields.length > 0) {
-                errors.push(
-                    `${name} est gouverné comme dépendance transitive et ne doit pas devenir une dépendance directe artificielle (${directFields.join(', ')})`
-                );
-            }
-        }
-        if (!hasOverride) continue;
-        const direct = [
-            'dependencies',
-            'devDependencies',
-            'optionalDependencies',
-        ].filter((field) => Object.hasOwn(pkg?.[field] ?? {}, name));
-        if (direct.length > 1) {
-            errors.push(
-                `dépendance directe ${name} ambiguë : ${direct.join(', ')}`
-            );
-            continue;
-        }
-        const directRange =
-            direct.length === 1 ? pkg[direct[0]][name] : undefined;
-        let range = overrides[name];
-        if (typeof range === 'string' && range.startsWith('$')) {
-            if (direct.length !== 1 || range !== '$' + name) {
-                errors.push(
-                    `overrides.${name} : référence à la dépendance directe du même nom exigée`
-                );
-                continue;
-            }
-            range = directRange;
-        } else if (direct.length === 1 && range !== directRange) {
-            errors.push(
-                `overrides.${name} doit reprendre exactement ${direct[0]}.${name} ou sa référence native`
-            );
-            continue;
-        }
-        if (
-            typeof range !== 'string' ||
-            !range.startsWith('^') ||
-            !semver.validRange(range)
-        ) {
-            errors.push(
-                `overrides.${name} doit être un plancher caret auto-actualisable, trouvé ${String(range)}`
-            );
-            continue;
-        }
-        if (lock?.overrides?.[name] !== range) {
-            errors.push(
-                `bun.lock ne matérialise pas exactement overrides.${name}`
-            );
-        }
-
-        for (const [key, entry] of resolutions) {
-            const lockedIdentity = entry?.[0];
-            const lockedVersion =
-                typeof lockedIdentity === 'string' &&
-                lockedIdentity.startsWith(prefix)
-                    ? lockedIdentity.slice(prefix.length)
-                    : undefined;
-            const location =
-                key === name ? '' : ` (packages[${JSON.stringify(key)}])`;
-            if (!semver.valid(lockedVersion)) {
-                errors.push(
-                    `résolution ${name}${location} absente ou invalide dans bun.lock (${String(lockedIdentity)}), requise par: ${requiredConsumers.join(', ') || 'entrée présente mal formée'}`
-                );
-            } else if (!semver.satisfies(lockedVersion, range)) {
-                errors.push(
-                    `${name}@${lockedVersion}${location} ne respecte pas ${range}`
-                );
-            }
-
-            if (
-                minimum &&
-                semver.valid(lockedVersion) &&
-                semver.lt(lockedVersion, minimum)
-            ) {
-                errors.push(
-                    `${name}@${lockedVersion}${location} est sous le plancher sûr ${minimum}`
-                );
-            }
-        }
-    }
-
-    return errors;
-}
-
 // La délégation retire seulement les sélecteurs effectivement pris en charge
 // par le workflow. Toutes les autres exclusions passent par le garde de pairs
 // existant, dont l'expiration reste inchangée.
@@ -776,13 +609,22 @@ function main() {
             process.exit(2);
         }
     }
+    // Une même cause peut être levée par deux règles : une seule ligne.
     const errors = [
-        ...dependabotPolicyErrors(config, pkg, lock),
-        ...universalGroupPolicyErrors(config),
-        ...ignoredDependencyPolicyErrors(config, pkg, lock, migrationWorkflow),
-        ...securityResolutionPolicyErrors(pkg, lock),
-        ...nginxRelayPolicyErrors(config),
-        ...assigneePolicyErrors(config),
+        ...new Set([
+            ...dependabotPolicyErrors(config, pkg, lock),
+            ...universalGroupPolicyErrors(config),
+            ...ignoredDependencyPolicyErrors(
+                config,
+                pkg,
+                lock,
+                migrationWorkflow
+            ),
+            ...securityResolutionPolicyErrors(pkg, lock),
+            ...lockRangePolicyErrors(pkg, lock),
+            ...nginxRelayPolicyErrors(config),
+            ...assigneePolicyErrors(config),
+        ]),
     ];
 
     if (errors.length > 0) {
@@ -791,8 +633,12 @@ function main() {
         process.exit(1);
     }
 
+    const overrideNames = Object.keys(pkg.overrides ?? {});
+    const securityCount = overrideNames.filter((name) =>
+        Object.hasOwn(SECURITY_OVERRIDE_MINIMUMS, name)
+    ).length;
     console.log(
-        `✔ Dependabot : groupes '${REACT_GROUP}' et '${ANGULAR_GROUP}' atomiques ; mises à jour patch/minor regroupées par surface cohérente, puis par écosystème (${config.updates.length}) ; ${Object.keys(pkg.overrides ?? {}).length} override(s) de sécurité auto-actualisable(s) vérifié(s).`
+        `✔ Dependabot : groupes '${REACT_GROUP}' et '${ANGULAR_GROUP}' atomiques ; mises à jour patch/minor regroupées par surface cohérente, puis par écosystème (${config.updates.length}) ; ${securityCount} override(s) de sécurité auto-actualisable(s) vérifié(s), ${overrideNames.length - securityCount} alignement(s) natif(s) sur la dépendance directe (hors sécurité).`
     );
 }
 

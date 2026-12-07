@@ -20,11 +20,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
+import { SECURITY_OVERRIDE_MINIMUMS } from './check-dependabot-policy.mjs';
+
 test('B : la CLI réelle lie les exclusions au workflow et refuse une délégation inopérante', (t) => {
     const source = fileURLToPath(new URL('..', import.meta.url));
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'cmz-nx-policy-')));
     t.after(() => rmSync(root, { recursive: true, force: true }));
-    mkdirSync(join(root, 'tools'), { recursive: true });
+    mkdirSync(join(root, 'tools/library-setup'), { recursive: true });
     mkdirSync(join(root, '.github/workflows'), { recursive: true });
     mkdirSync(join(root, 'node_modules'));
     // Copies physiques des trois dépendances de ces outils seulement : ce
@@ -41,9 +43,12 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
         'package.json',
         'bun.lock',
         'tools/check-dependabot-policy.mjs',
+        'tools/security-override-policy.mjs',
         'tools/check-dependabot-assignees.mjs',
         'tools/dependabot-nginx-relay-policy.mjs',
         'tools/check-library-setup-deps.mjs',
+        'tools/library-setup/dependency-resolution.mjs',
+        'tools/library-setup/git-tree.mjs',
         'tools/nx-migration-plan.mjs',
         'tools/nx-migration-outcome.mjs',
         'tools/nx-migration-qualification-guard.mjs',
@@ -108,6 +113,21 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
         result.status,
         0,
         `délégation opérationnelle refusée : ${result.stderr}`
+    );
+    // Le message de succès ne compte comme « de sécurité » que les surcharges
+    // de la table des minimums ; les alignements ("$vite") sont comptés à part.
+    const overrideNames = Object.keys(
+        JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).overrides
+    );
+    const securityCount = overrideNames.filter((name) =>
+        Object.hasOwn(SECURITY_OVERRIDE_MINIMUMS, name)
+    ).length;
+    assert.ok(overrideNames.length > securityCount, 'un alignement attendu');
+    assert.ok(
+        result.stdout.includes(
+            `${securityCount} override(s) de sécurité auto-actualisable(s) vérifié(s), ${overrideNames.length - securityCount} alignement(s)`
+        ),
+        result.stdout
     );
     for (const mutate of [
         () => {

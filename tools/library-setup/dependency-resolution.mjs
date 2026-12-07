@@ -119,13 +119,18 @@ export function bunInstallArgv({ frozen, registry }) {
     ];
 }
 
-function packageNameFromRecord(record) {
+export function packageNameFromRecord(record) {
     if (!Array.isArray(record) || typeof record[0] !== 'string') return null;
     const match = record[0].match(/^(@[^/]+\/[^@]+|[^@]+)@(.+)$/);
     return match ? { name: match[1], version: match[2] } : null;
 }
 
-function dependencyEdges(record) {
+/**
+ * Arêtes de dépendance d'un record du verrou. `kind` distingue les arêtes
+ * requises (`dependencies`) des optionnelles (`optionalDependencies`) et des
+ * pairs (`peerDependencies`, jamais installés par construction).
+ */
+export function dependencyEdges(record) {
     const metadata = Array.isArray(record) ? record[2] : null;
     if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata))
         return [];
@@ -137,32 +142,57 @@ function dependencyEdges(record) {
             name,
             spec,
             optional: false,
+            kind: 'dependencies',
         })),
         ...Object.entries(metadata.optionalDependencies ?? {}).map(
-            ([name, spec]) => ({ name, spec, optional: true })
+            ([name, spec]) => ({
+                name,
+                spec,
+                optional: true,
+                kind: 'optionalDependencies',
+            })
         ),
         ...Object.entries(metadata.peerDependencies ?? {}).map(
             ([name, spec]) => ({
                 name,
                 spec,
                 optional: optionalPeers.has(name),
+                kind: 'peerDependencies',
             })
         ),
     ];
 }
 
+/**
+ * Résolution trouvée mais hors de la plage demandée : un verrou périmé, à
+ * distinguer d'un verrou malformé (Error simple).
+ */
+export class LockRangeError extends Error {
+    constructor(key, version, name, spec) {
+        super(
+            `library dependency resolution: ${key}@${version} ne satisfait pas ${name}@${spec}`
+        );
+        this.name = 'LockRangeError';
+        this.key = key;
+        this.version = version;
+        this.dependency = name;
+        this.spec = spec;
+    }
+}
+
 function owningContext(packages, key) {
     const identity = packageNameFromRecord(packages[key]);
     if (!identity) fail(`record de paquet invalide : ${key}`);
-    if (key === identity.name) return '';
-    const suffix = `/${identity.name}`;
-    if (!key.endsWith(suffix)) {
-        fail(`clé de paquet incohérente avec son identité : ${key}`);
-    }
-    return key.slice(0, -suffix.length);
+    // Une clé du verrou est un chemin de NOMS DE DÉPENDANCE (alias `npm:`
+    // compris), pas de noms d'identité : `string-width-cjs/emoji-regex` est
+    // sous le record `string-width-cjs`, dont l'identité est `string-width`.
+    // Le contexte parent est donc la clé sans son dernier segment, en gardant
+    // les portées `@scope/nom` entières.
+    const segments = key.match(/@[^/]+\/[^/]+|[^/]+/g) ?? [];
+    return segments.slice(0, -1).join('/');
 }
 
-function resolveLockKey(packages, parentKey, name, spec) {
+export function resolveLockKey(packages, parentKey, name, spec) {
     const range = semver.validRange(spec);
     let context = parentKey;
     const visited = new Set();
@@ -178,15 +208,20 @@ function resolveLockKey(packages, parentKey, name, spec) {
             if (!identity || identity.name !== name) {
                 fail(`clé de paquet incohérente avec son record : ${key}`);
             }
+            // Politique pré-version historique du résolveur partagé :
+            // includePrerelease true. La qualification des pairs de l'espace
+            // d'application en dépend (#262 ; test « respecte includePrerelease
+            // pour une version dans la plage »). Elle est plus souple que Bun
+            // (`Bun.semver.satisfies('1.1.0-beta.1', '^1.0.0')` rend false),
+            // mais Bun ne produit pas un tel verrou : la différence est
+            // documentée et testée, pas corrigée ici (lot SURCHARGES).
             if (
                 range &&
                 !semver.satisfies(identity.version, range, {
                     includePrerelease: true,
                 })
             ) {
-                fail(
-                    `${key}@${identity.version} ne satisfait pas ${name}@${spec}`
-                );
+                throw new LockRangeError(key, identity.version, name, spec);
             }
             return key;
         }
