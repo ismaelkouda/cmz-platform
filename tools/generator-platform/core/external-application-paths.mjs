@@ -103,12 +103,21 @@ async function knownRepositoryRoots(toolsRoot) {
             'worktree',
             'list',
             '--porcelain',
+            '-z',
         ],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
     );
-    for (const line of listed.split('\n')) {
-        if (line.startsWith('worktree '))
-            roots.add(await realpath(line.slice('worktree '.length)));
+    for (const record of listed.split('\0\0').filter(Boolean)) {
+        const [root, ...attributes] = record.split('\0');
+        if (
+            attributes.some(
+                (attribute) =>
+                    attribute === 'prunable' ||
+                    attribute.startsWith('prunable ')
+            )
+        )
+            continue;
+        roots.add(await realpath(root.slice('worktree '.length)));
     }
     // The principal and sibling clones have independent Git metadata.
     for (const entry of await readdir(dirname(toolsRoot), {
