@@ -116,7 +116,7 @@ export const REQUESTS_ENDPOINTS = {
 | Reject        | POST `requests/{uniq_id}/reject`  | —                              | JSON motif |
 
 Export : jeu filtré complet côté API ; génération `.xlsx` client via
-`ExcelExportPort` (ExcelJS).
+`ExcelExportPort` (écrivain `.xlsx` natif).
 
 ### 3.2 Contrats filtre liste
 

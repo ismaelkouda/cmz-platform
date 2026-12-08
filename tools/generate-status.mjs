@@ -513,7 +513,7 @@ function upsertGeneratedBlock(filePath, blockId, body) {
     console.log(`✅ bloc ${blockId} → ${relative(ROOT, filePath)}`);
 }
 
-/** @returns {{ initial_raw_kb: number; exceljs_lazy_raw_kb: number | null; measured_at: string; budget_initial_warning: string | null; budget_initial_error: string | null }} */
+/** @returns {{ initial_raw_kb: number; measured_at: string; budget_initial_warning: string | null; budget_initial_error: string | null }} */
 function loadBundleMetrics() {
     if (!existsSync(BUNDLE_METRICS)) {
         console.error(
@@ -554,13 +554,8 @@ const etatBlock = `- **Dernière mise à jour :** ${now} (généré par \`tools/
 
 const bundleBlock = [
     `- **Bundle initial (production, raw)** : **${bundle.initial_raw_kb} kB** — source [\`bundle-metrics.json\`](../../apps/backoffice-angular/bundle-metrics.json) (mesuré ${bundle.measured_at} via \`bun run bundle:record\` après build).`,
-    bundle.exceljs_lazy_raw_kb != null
-        ? `- **ExcelJS (lazy)** : **${bundle.exceljs_lazy_raw_kb} kB** raw — hors budget initial.`
-        : null,
     `- **Budgets** (\`project.json\`) : warning \`${bundle.budget_initial_warning ?? '?'}\` / error \`${bundle.budget_initial_error ?? '?'}\` — politique [ADR-0016](../adr/0016-politique-budget-bundle.md) (hausse interdite sans ADR).`,
-]
-    .filter(Boolean)
-    .join('\n');
+].join('\n');
 
 upsertGeneratedBlock(join(ROOT, 'README.md'), 'monorepo-status', readmeBlock);
 upsertGeneratedBlock(join(ROOT, 'LLM_CONTEXT.md'), 'monorepo-status', llmBlock);

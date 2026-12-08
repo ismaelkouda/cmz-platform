@@ -6,5 +6,4 @@ export interface ExportOptions {
     columns: ExportColumn[];
     data: Record<string, unknown>[];
     sheetName?: string;
-    autoFilter?: boolean;
 }

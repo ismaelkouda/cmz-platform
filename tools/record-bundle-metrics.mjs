@@ -32,13 +32,7 @@
  * positif quotidien sur la seule date (audit E-8, cf. taches-restantes OPS-25).
  */
 
-import {
-    existsSync,
-    readdirSync,
-    readFileSync,
-    statSync,
-    writeFileSync,
-} from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
@@ -142,21 +136,6 @@ for (const name of [...new Set([...jsInitial, ...cssInitial])]) {
 
 const initialBytes = initialFiles.reduce((n, f) => n + f.bytes, 0);
 
-// ExcelJS lazy — plus gros chunk JS hors initial, contenant « exceljs »
-let exceljs = null;
-for (const name of readdirSync(BROWSER)) {
-    if (!name.endsWith('.js') || jsInitial.includes(name)) continue;
-    const full = join(BROWSER, name);
-    const bytes = statSync(full).size;
-    if (bytes < 500_000) continue;
-    const head = readFileSync(full, 'utf8').slice(0, 200_000);
-    if (/exceljs/i.test(head)) {
-        if (!exceljs || bytes > exceljs.bytes) {
-            exceljs = { file: name, bytes };
-        }
-    }
-}
-
 let budgetWarning = null;
 let budgetError = null;
 try {
@@ -188,9 +167,6 @@ const metrics = {
     initial_raw_bytes: initialBytes,
     initial_raw_kb: kb(initialBytes),
     initial_files: initialFiles,
-    exceljs_lazy_raw_bytes: exceljs?.bytes ?? null,
-    exceljs_lazy_raw_kb: exceljs ? kb(exceljs.bytes) : null,
-    exceljs_lazy_file: exceljs?.file ?? null,
     budget_initial_warning: budgetWarning,
     budget_initial_error: budgetError,
     command: 'bunx nx run backoffice-angular:build:production',
@@ -202,11 +178,6 @@ console.log('✅ bundle-metrics.json ← ' + relative(ROOT, OUT));
 console.log(
     `   Initial total (raw) : ${metrics.initial_raw_kb} kB (${metrics.initial_raw_bytes} octets)`
 );
-if (exceljs) {
-    console.log(
-        `   ExcelJS lazy (raw)  : ${metrics.exceljs_lazy_raw_kb} kB (${exceljs.file})`
-    );
-}
 console.log(
     `   Budget project.json : warning ${budgetWarning} / error ${budgetError}`
 );
