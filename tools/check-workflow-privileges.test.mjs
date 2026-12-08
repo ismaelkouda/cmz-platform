@@ -313,18 +313,6 @@ function singleJob(id, level, condition = '') {
     return `jobs:\n  ${id}:\n    runs-on: ubuntu-latest\n${condition}    permissions:\n      contents: ${level}\n    steps:\n      - run: echo ok\n`;
 }
 
-test('P3 (fichier) : un fichier de nom hérité n’a aucune écriture relue', () => {
-    const workflow = parseYaml(readOnly(DISPATCH, singleJob('a', 'read')));
-    for (const file of INHERITED)
-        assert.deepEqual(
-            guarded(() =>
-                permissionViolations(file, workflow, ALLOWED_JOB_WRITES)
-            ),
-            [],
-            file
-        );
-});
-
 test('P3 (job) : un job de nom hérité est jugé sur ses seules écritures, sans exception', () => {
     const trusted = `    if: ${TRUSTED} && true\n`;
     for (const id of INHERITED) {
@@ -356,24 +344,6 @@ test('P3 (job) : un job de nom hérité est jugé sur ses seules écritures, san
             `${id} en écriture relue`
         );
     }
-});
-
-test('P3 (job cité) : un job relu de nom hérité, absent du workflow, est signalé', () => {
-    for (const id of INHERITED)
-        assert.deepEqual(
-            guarded(() =>
-                check(readOnly(DISPATCH, singleJob('a', 'read')), {
-                    'f.yml': {
-                        events: ['schedule', 'workflow_dispatch'],
-                        jobs: { [id]: ['contents'] },
-                    },
-                })
-            ),
-            [
-                `f.yml : ALLOWED_JOB_WRITES cite le job \`${id}\`, absent du workflow.`,
-            ],
-            id
-        );
 });
 
 // ─── Secrets ────────────────────────────────────────────────────────────────

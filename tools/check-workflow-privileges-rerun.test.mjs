@@ -25,6 +25,7 @@ import {
     WORKFLOW_RUN_FILES,
     checkWorkflows,
     eventViolations,
+    permissionViolations,
     secretViolations,
 } from './check-workflow-privileges.mjs';
 import { RERUN_EVENTS, WORKFLOW_FILE } from './macos-runner-rerun.mjs';
@@ -174,6 +175,43 @@ test('L2 : seules les clés propres de WORKFLOW_RUN_CONTRACTS désignent un cont
             }),
             [],
             file
+        );
+});
+
+test('P3 (fichier) : une clé héritée ne crée aucune autorisation de fichier', () => {
+    const workflow = {
+        on: 'push',
+        permissions: {},
+        jobs: { a: { permissions: { contents: 'read' } } },
+    };
+    for (const file of [
+        'toString',
+        'constructor',
+        'hasOwnProperty',
+        '__proto__',
+    ])
+        assert.deepEqual(
+            permissionViolations(file, workflow, ALLOWED_JOB_WRITES),
+            [],
+            file
+        );
+});
+
+test('P3 (job cité) : une clé héritée absente est signalée', () => {
+    const workflow = {
+        on: 'push',
+        permissions: {},
+        jobs: { a: { permissions: { contents: 'read' } } },
+    };
+    for (const id of ['toString', 'constructor', 'hasOwnProperty', '__proto__'])
+        assert.deepEqual(
+            permissionViolations('p3.yml', workflow, {
+                'p3.yml': { events: ['push'], jobs: { [id]: ['contents'] } },
+            }),
+            [
+                `p3.yml : ALLOWED_JOB_WRITES cite le job \`${id}\`, absent du workflow.`,
+            ],
+            id
         );
 });
 
