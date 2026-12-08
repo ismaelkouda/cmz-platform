@@ -1,6 +1,60 @@
+import { readFileSync } from 'node:fs';
+import { parse as parseYaml } from 'yaml';
+
 // DOCKER-314: contrat des étapes natives, partagé avec les gardes et leurs mutants.
 export const expr = (text) => '$' + '{{ ' + text + ' }}';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const isMapping = (value) =>
+    value !== null && typeof value === 'object' && !Array.isArray(value);
+const show = (value) => JSON.stringify(value) ?? 'rien';
+
+// Versions des actions natives, lues dans ci.yml (une seule version par
+// action), source unique des workflows écrits sous forme exacte : une montée
+// de Dependabot, qui touche tous les workflows à la fois, reste verte.
+export const CI_WORKFLOW = 'ci.yml';
+export const VERSIONED_ACTIONS = ['actions/checkout', 'actions/setup-node'];
+
+// `{ 'actions/checkout': 'actions/checkout@v7', … }`, ou une erreur par action
+// que ci.yml emploie en plusieurs versions (ou n'emploie pas). `consumer`
+// nomme, dans le message, le workflow qui dépend de ces versions.
+export function ciActionVersions(ci, consumer) {
+    const versions = {};
+    const errors = [];
+    const jobs = isMapping(ci?.jobs) ? Object.values(ci.jobs) : [];
+    for (const action of VERSIONED_ACTIONS) {
+        const found = new Set();
+        for (const job of jobs)
+            for (const step of Array.isArray(job?.steps) ? job.steps : [])
+                if (
+                    typeof step?.uses === 'string' &&
+                    step.uses.startsWith(`${action}@`)
+                )
+                    found.add(step.uses);
+        if (found.size === 1) versions[action] = [...found][0];
+        else
+            errors.push(
+                `${CI_WORKFLOW} : une seule version de ${action} attendue (source des versions ${consumer}), trouvé ${show([...found].sort())}`
+            );
+    }
+    return { versions, errors };
+}
+
+// Les appels directs (tests et politiques runtime) lisent aussi ci.yml ;
+// les gardes qui reçoivent déjà son contenu passent leurs versions explicites.
+function localActionVersions() {
+    const ci = parseYaml(
+        readFileSync(
+            new URL('../.github/workflows/ci.yml', import.meta.url),
+            'utf8'
+        )
+    );
+    const { versions, errors } = ciActionVersions(
+        ci,
+        'du workflow d’alignement'
+    );
+    if (errors.length) throw new Error(errors.join(' ; '));
+    return versions;
+}
 
 export function runtimeAssertion(
     runtime,
@@ -195,11 +249,11 @@ const publish =
         'echo "Aligned PR #$PR_NUMBER; CI dispatched. Dependabot no longer rebases this branch; use a reviewed native merge of main." >> "$GITHUB_STEP_SUMMARY"',
     ].join('\n') + '\n';
 
-function setupSteps(prefix = '', condition) {
+function setupSteps(prefix = '', condition, versions = localActionVersions()) {
     const when = condition === undefined ? {} : { if: condition };
     return [
         {
-            uses: 'actions/setup-node@v7',
+            uses: versions['actions/setup-node'],
             ...when,
             with: { 'node-version-file': prefix + '.nvmrc' },
         },
@@ -213,7 +267,7 @@ function setupSteps(prefix = '', condition) {
     ];
 }
 
-export function alignmentWorkflow() {
+export function alignmentWorkflow(versions = localActionVersions()) {
     return {
         name: 'Runtime versions — alignment',
         on: {
@@ -246,7 +300,7 @@ export function alignmentWorkflow() {
                         run: discover,
                     },
                     {
-                        uses: 'actions/checkout@v7',
+                        uses: versions['actions/checkout'],
                         if: ACTIVE,
                         with: {
                             ref: expr('github.sha'),
@@ -254,7 +308,7 @@ export function alignmentWorkflow() {
                             'fetch-depth': 0,
                         },
                     },
-                    ...setupSteps('', ACTIVE),
+                    ...setupSteps('', ACTIVE, versions),
                     {
                         if: ACTIVE,
                         run: 'bun install --frozen-lockfile --ignore-scripts',
@@ -297,7 +351,7 @@ export function alignmentWorkflow() {
                 },
                 steps: [
                     {
-                        uses: 'actions/checkout@v7',
+                        uses: versions['actions/checkout'],
                         with: {
                             ref: expr('github.sha'),
                             path: 'trusted-main',
@@ -305,7 +359,7 @@ export function alignmentWorkflow() {
                             'fetch-depth': 0,
                         },
                     },
-                    ...setupSteps('trusted-main/'),
+                    ...setupSteps('trusted-main/', undefined, versions),
                     {
                         'working-directory': 'trusted-main',
                         run: 'bun install --frozen-lockfile --ignore-scripts',
@@ -343,7 +397,7 @@ export function alignmentWorkflow() {
                     },
                 ],
             },
-            ...bundleJobs(),
+            ...bundleJobs(versions),
         },
     };
 }
@@ -419,7 +473,10 @@ export function runtimeWorkflowErrors(entries) {
             }
         }
     }
-    if (!same(align, alignmentWorkflow()))
+    const { versions: alignmentVersions, errors: actionErrors } =
+        ciActionVersions(ci, 'du workflow d’alignement');
+    errors.push(...actionErrors);
+    if (!same(align, alignmentWorkflow(alignmentVersions)))
         errors.push(
             'runtime-version-alignment.yml: contrat main/readonly/write/artefact modifié'
         );
@@ -522,7 +579,7 @@ export function bundleProductionSteps() {
     ];
 }
 
-function bundleJobs() {
+function bundleJobs(versions) {
     const event =
         "github.ref == 'refs/heads/main' && github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_repository.full_name == github.repository && startsWith(github.event.workflow_run.head_branch, 'dependabot/')";
     const job = (mode) => {
@@ -552,7 +609,7 @@ function bundleJobs() {
                   }),
             steps: [
                 {
-                    uses: 'actions/checkout@v7',
+                    uses: versions['actions/checkout'],
                     with: {
                         ref: expr('github.sha'),
                         ...(publish ? { path: 'trusted-main' } : {}),
@@ -560,7 +617,7 @@ function bundleJobs() {
                         'fetch-depth': 0,
                     },
                 },
-                ...setupSteps(prefix),
+                ...setupSteps(prefix, undefined, versions),
                 {
                     ...(publish ? { 'working-directory': 'trusted-main' } : {}),
                     run: 'bun install --frozen-lockfile --ignore-scripts',

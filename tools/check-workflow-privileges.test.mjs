@@ -290,6 +290,92 @@ test('refuse une écriture que ne garde pas la ref main', () => {
         );
 });
 
+// ─── Clés héritées (P3) ─────────────────────────────────────────────────────
+// Fichiers et jobs sont des clés PROPRES. Lus par `allowed[file]`, un fichier
+// `toString` passait pour relu ; par `reviewedJobs[jobId]`, un job
+// `constructor` (nom de job valide) levait une TypeError et la vraie CLI
+// s'arrêtait sur une pile ; par `jobId in jobs`, un job relu de nom hérité,
+// absent du workflow, n'était pas signalé.
+
+const INHERITED = ['toString', 'constructor', 'hasOwnProperty', '__proto__'];
+
+// Une exception devient un message : l'échec reste une assertion, avec son
+// diff, et le garde doit nommer la cause sans lever.
+function guarded(run) {
+    try {
+        return run();
+    } catch (error) {
+        return [`exception ${error.name} : ${error.message}`];
+    }
+}
+
+function singleJob(id, level, condition = '') {
+    return `jobs:\n  ${id}:\n    runs-on: ubuntu-latest\n${condition}    permissions:\n      contents: ${level}\n    steps:\n      - run: echo ok\n`;
+}
+
+test('P3 (fichier) : un fichier de nom hérité n’a aucune écriture relue', () => {
+    const workflow = parseYaml(readOnly(DISPATCH, singleJob('a', 'read')));
+    for (const file of INHERITED)
+        assert.deepEqual(
+            guarded(() =>
+                permissionViolations(file, workflow, ALLOWED_JOB_WRITES)
+            ),
+            [],
+            file
+        );
+});
+
+test('P3 (job) : un job de nom hérité est jugé sur ses seules écritures, sans exception', () => {
+    const trusted = `    if: ${TRUSTED} && true\n`;
+    for (const id of INHERITED) {
+        assert.deepEqual(
+            guarded(() => check(readOnly(DISPATCH, singleJob(id, 'read')))),
+            [],
+            `${id} en lecture`
+        );
+        assert.deepEqual(
+            guarded(() =>
+                check(readOnly(DISPATCH, singleJob(id, 'write', trusted)))
+            ),
+            [
+                `f.yml › ${id} : écriture non relue (contents) ; l'ajouter à ALLOWED_JOB_WRITES après revue.`,
+            ],
+            `${id} en écriture non relue`
+        );
+        // Témoin : une écriture relue sous ce nom (clé propre) reste admise.
+        assert.deepEqual(
+            guarded(() =>
+                check(readOnly(DISPATCH, singleJob(id, 'write', trusted)), {
+                    'f.yml': {
+                        events: ['schedule', 'workflow_dispatch'],
+                        jobs: { [id]: ['contents'] },
+                    },
+                })
+            ),
+            [],
+            `${id} en écriture relue`
+        );
+    }
+});
+
+test('P3 (job cité) : un job relu de nom hérité, absent du workflow, est signalé', () => {
+    for (const id of INHERITED)
+        assert.deepEqual(
+            guarded(() =>
+                check(readOnly(DISPATCH, singleJob('a', 'read')), {
+                    'f.yml': {
+                        events: ['schedule', 'workflow_dispatch'],
+                        jobs: { [id]: ['contents'] },
+                    },
+                })
+            ),
+            [
+                `f.yml : ALLOWED_JOB_WRITES cite le job \`${id}\`, absent du workflow.`,
+            ],
+            id
+        );
+});
+
 // ─── Secrets ────────────────────────────────────────────────────────────────
 
 test('découpe une expression et échoue sur un caractère inconnu', () => {
