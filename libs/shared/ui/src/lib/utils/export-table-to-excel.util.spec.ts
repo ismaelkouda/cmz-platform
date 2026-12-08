@@ -7,9 +7,8 @@ import { exportTableToExcel } from './export-table-to-excel.util';
  * T12-3 (P1, 2026-08-13) — jamais testé, ~4 appelants. Logique de
  * transformation de cellule (`buildExportColumns`/`transformExportCell`,
  * privées) testable indépendamment du DOM en capturant les `ExportOptions`
- * passées au port (interface, pas de dépendance navigateur/exceljs) —
- * contrairement à `BrowserExcelExportAdapter` (génération binaire réelle
- * + DOM, hors périmètre d'un test unitaire, mieux couvert par un e2e).
+ * passées au port (interface, pas de dépendance navigateur). Le fichier
+ * `.xlsx` lui-même est testé par `xlsx-writer.spec.ts` (`@cmz/shared-browser`).
  */
 function makeFakePort(): {
     port: ExcelExportPort;
@@ -50,28 +49,6 @@ describe('exportTableToExcel', () => {
             field: 'name',
             header: 't:COL.NAME',
         });
-    });
-
-    it('parse width en nombre, retombe sur 15 si non numérique ou absent', async () => {
-        const { port, captured } = makeFakePort();
-        const columns: TableColumn[] = [
-            { field: 'a', header: 'A', width: '200px' },
-            { field: 'b', header: 'B', width: 'not-a-number' },
-            { field: 'c', header: 'C' },
-        ];
-
-        await exportTableToExcel(port, {
-            fileName: 'x',
-            sheetName: 'x',
-            columns,
-            rows: [],
-            translate,
-        });
-
-        const [colA, colB, colC] = captured[0].columns;
-        expect(colA.width).toBe(200);
-        expect(colB.width).toBe(15);
-        expect(colC.width).toBe(15);
     });
 
     it('transform() du champ __index retourne la position 1-based de la ligne dans le tableau', async () => {
@@ -162,7 +139,7 @@ describe('exportTableToExcel', () => {
         expect(transform?.(true, {})).toBe('true');
     });
 
-    it('délègue à port.exportToExcel avec autoFilter toujours true et fileName/sheetName/rows transmis tels quels', async () => {
+    it('délègue à port.exportToExcel avec fileName/sheetName/rows transmis tels quels', async () => {
         const { port, captured } = makeFakePort();
         const rows = [{ a: 1 }];
 
@@ -177,6 +154,5 @@ describe('exportTableToExcel', () => {
         expect(captured[0].fileName).toBe('mon-export');
         expect(captured[0].sheetName).toBe('Ma feuille');
         expect(captured[0].data).toBe(rows);
-        expect(captured[0].autoFilter).toBe(true);
     });
 });

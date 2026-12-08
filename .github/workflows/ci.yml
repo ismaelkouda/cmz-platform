@@ -1038,12 +1038,8 @@ jobs:
   # (bun installé localement pour l'occasion, absent jusque-là de
   # l'environnement d'audit) en a trouvé **8** (axios, brace-expansion — 3
   # CVE distincts, fast-uri, ip-address), tous dans l'outillage de build
-  # (nx/eslint/@angular-devkit/@angular/cli/commitlint) sauf brace-expansion
-  # dont une chaîne remonte réellement jusqu'à `exceljs` (dépendance
-  # applicative de `@cmz/shared-browser`, via
-  # `unzipper → fstream → rimraf@2 → glob@7 → minimatch@3` — la vérification
-  # d'origine, limitée au seul champ `browser` d'exceljs, n'avait pas vu cette
-  # chaîne Node-only). Les 8 corrigés par un bloc `overrides` racine
+  # (nx/eslint/@angular-devkit/@angular/cli/commitlint). Les 8 corrigés par
+  # un bloc `overrides` racine
   # (`package.json`) forçant initialement `axios@1.19.0`/
   # `brace-expansion@5.0.9`/
   # `fast-uri@4.1.2`/`ip-address@10.4.0` dans tout l'arbre — sans les ajouter
@@ -1087,9 +1083,6 @@ jobs:
   # la règle est désormais dérivée du verrou (FORÇAGE exigé, PLANCHER interdit,
   # taches-restantes T4-2). La même passe a corrigé les avis modérés
   # compatibles de fast-uri, smol-toml et qs.
-  # L'audit complet conserve visible l'avis modéré uuid@8 imposé par la dernière
-  # version d'ExcelJS : l'usage réel est uuid.v4() sans buffer, hors primitive
-  # vulnérable ; aucune majeure incompatible ni aucun ignore n'est forcé.
   security-audit:
     name: Dependency audit (bun audit)
     runs-on: ubuntu-latest

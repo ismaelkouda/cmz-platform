@@ -63,7 +63,6 @@
     "@tailwindcss/postcss",
     "@angular/forms",
     "date-fns",
-    "exceljs",
     "i18next",
     "ol"
   ],
