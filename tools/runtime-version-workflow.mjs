@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { parse as parseYaml } from 'yaml';
-
 // DOCKER-314: contrat des étapes natives, partagé avec les gardes et leurs mutants.
 export const expr = (text) => '$' + '{{ ' + text + ' }}';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -37,23 +34,6 @@ export function ciActionVersions(ci, consumer) {
             );
     }
     return { versions, errors };
-}
-
-// Les appels directs (tests et politiques runtime) lisent aussi ci.yml ;
-// les gardes qui reçoivent déjà son contenu passent leurs versions explicites.
-function localActionVersions() {
-    const ci = parseYaml(
-        readFileSync(
-            new URL('../.github/workflows/ci.yml', import.meta.url),
-            'utf8'
-        )
-    );
-    const { versions, errors } = ciActionVersions(
-        ci,
-        'du workflow d’alignement'
-    );
-    if (errors.length) throw new Error(errors.join(' ; '));
-    return versions;
 }
 
 export function runtimeAssertion(
@@ -249,7 +229,7 @@ const publish =
         'echo "Aligned PR #$PR_NUMBER; CI dispatched. Dependabot no longer rebases this branch; use a reviewed native merge of main." >> "$GITHUB_STEP_SUMMARY"',
     ].join('\n') + '\n';
 
-function setupSteps(prefix = '', condition, versions = localActionVersions()) {
+function setupSteps(prefix, condition, versions) {
     const when = condition === undefined ? {} : { if: condition };
     return [
         {
@@ -267,7 +247,7 @@ function setupSteps(prefix = '', condition, versions = localActionVersions()) {
     ];
 }
 
-export function alignmentWorkflow(versions = localActionVersions()) {
+export function alignmentWorkflow(versions) {
     return {
         name: 'Runtime versions — alignment',
         on: {
