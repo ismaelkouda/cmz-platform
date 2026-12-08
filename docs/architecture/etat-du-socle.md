@@ -102,7 +102,7 @@ unicité découle de leur emplacement.
 | bun   | `>= 1.3.0`                             | —                        |
 
 Déclarés dans `engines` et `packageManager`, et **vérifiés** au `preinstall`.
-`.nvmrc` fixe 26.12.0.
+`.nvmrc` fixe 26.14.0.
 
 ## Garde-fous automatisés
 
