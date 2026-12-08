@@ -34,7 +34,7 @@ const PRODUCER_KEYS =
         ' '
     );
 const METRIC_KEYS =
-    'schema configuration measured_at output_path initial_raw_bytes initial_raw_kb initial_files exceljs_lazy_raw_bytes exceljs_lazy_raw_kb exceljs_lazy_file budget_initial_warning budget_initial_error command'.split(
+    'schema configuration measured_at output_path initial_raw_bytes initial_raw_kb initial_files budget_initial_warning budget_initial_error command'.split(
         ' '
     );
 const invariant = (ok) => assert.ok(ok, 'B309_REFUSED');
@@ -140,15 +140,6 @@ export function metrics(base, next, project) {
     invariant(cap && !budget.baseline);
     const factor = 1000 ** ['b', 'kb', 'mb'].indexOf(cap[2].toLowerCase());
     invariant(sum <= Number(cap[1]) * factor);
-    if (next.exceljs_lazy_file === null) {
-        equal(next.exceljs_lazy_raw_bytes, null);
-        equal(next.exceljs_lazy_raw_kb, null);
-    } else {
-        asset(next.exceljs_lazy_file, /\.js$/);
-        invariant(!names.has(next.exceljs_lazy_file));
-        bytesOk(next.exceljs_lazy_raw_bytes, 256 * 1024 * 1024);
-        equal(next.exceljs_lazy_raw_kb, kb(next.exceljs_lazy_raw_bytes));
-    }
     invariant(JSON.stringify(next) !== JSON.stringify(base));
 }
 function replaceOnce(text, before, after) {
@@ -171,14 +162,10 @@ export function documents(before, base, next) {
     );
     const initial = (m) =>
         `- **Bundle initial (production, raw)** : **${m.initial_raw_kb} kB** — source [\`bundle-metrics.json\`](../../apps/backoffice-angular/bundle-metrics.json) (mesuré ${m.measured_at} via \`bun run bundle:record\` après build).`;
-    const lazy = (m) =>
-        m.exceljs_lazy_raw_kb === null
-            ? ''
-            : `\n- **ExcelJS (lazy)** : **${m.exceljs_lazy_raw_kb} kB** raw — hors budget initial.`;
     result[PATHS[3]] = replaceOnce(
         before[PATHS[3]],
-        initial(base) + lazy(base),
-        initial(next) + lazy(next)
+        initial(base),
+        initial(next)
     );
     return result;
 }

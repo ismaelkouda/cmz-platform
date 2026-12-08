@@ -539,9 +539,6 @@ test('B309 : métriques et documents stricts, budget et constantes non réparabl
             m.initial_raw_kb = 1000;
         },
         (m) => {
-            m.exceljs_lazy_raw_bytes = 1;
-        },
-        (m) => {
             m.toString = 'PUBLIC_CANARY';
         },
     ]) {

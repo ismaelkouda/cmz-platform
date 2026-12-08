@@ -21,12 +21,12 @@
       "reason": "Piste Angular Material 22 ; vérification complète requise pour chaque nouvelle combinaison framework/Material.",
       "verification": {
         "schema_version": "1.3.0",
-        "commit": "720263edd9cd41fc3bfa693d145a6d8c7a98d032",
+        "commit": "11c71b29a300049d2169b6f3579e0b7538134eed",
         "source_context_sha256": "fc64333318e718fadb274c72fda4a1dd946af88ebfad37d165b0d117726ffdcc",
         "app": "backoffice-angular",
-        "plan_id": "library-plan:66a57fa9ca71d81cf684d95222af64714434c956e5a1dc3eb06f92652a1117a1",
+        "plan_id": "library-plan:99ac17e16071364da0060080ac9bc9fb4209d72d5f46741ed8e3e8be3fe9cbf0",
         "change_set_id": "changes:7d323c9a5b23172919272b0818ec0785ad84b43df59ca172a596605a2e2e6b93",
-        "app_tree_sha256": "cf0efa6a7648156bfd6eea98e7cb39f9501fbccaf28454fa5e11a58169045acf",
+        "app_tree_sha256": "12cc5fec23f15ee107fb2369eac616e92accd21a94602928c0e9ddc73e4679b1",
         "track_sha256": "1b1e2b9047db9c390532b8c95b5e3f68c3314597a566529d09f36f82468b59b5",
         "tested_versions": {
           "node": "26.12.0",
@@ -102,7 +102,7 @@
             "tools/library-setup/tooling-fingerprint.mjs": "29110b4d51d71af0735073fcadeb30845fe4743222197fa3e15520daf2f12514"
           }
         },
-        "evidence_sha256": "66956eeecd68e7c1da3c9c463dad28a97384017beffee6622731e65786ae48bd"
+        "evidence_sha256": "b0a399db5f8e62fe616ebebee37651486e5d225755474702c563ff8ce0d34e93"
       }
     }
   ]

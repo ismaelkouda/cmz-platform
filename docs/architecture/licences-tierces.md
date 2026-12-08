@@ -19,7 +19,7 @@ paquet). Rejoué le 2026-10-12 après les montées Playwright 1.64.0 et Vite
 
 ## Dépendances de production (ce qui est réellement livré au navigateur)
 
-**17 paquets tiers, tous à licence permissive — aucune licence copyleft (GPL/AGPL/
+**16 paquets tiers, tous à licence permissive — aucune licence copyleft (GPL/AGPL/
 LGPL/MPL) détectée :**
 
 | Paquet | Version | Licence | Obligation pratique |
@@ -27,7 +27,6 @@ LGPL/MPL) détectée :**
 | `@angular/common`, `@angular/compiler`, `@angular/core`, `@angular/forms`, `@angular/localize`, `@angular/platform-browser`, `@angular/router` | 22.2.0 | MIT | Conserver la notice de copyright |
 | `@angular/aria`, `@angular/cdk`, `@angular/material` | 22.2.1 | MIT | Conserver la notice de copyright |
 | `date-fns` | 4.4.0 | MIT | Conserver la notice de copyright |
-| `exceljs` | 4.4.0 | MIT | Conserver la notice de copyright |
 | `i18next` | 26.3.6 | MIT | Conserver la notice de copyright |
 | `ol` (OpenLayers) | 10.10.0 | BSD-2-Clause | Conserver la notice de copyright dans la doc/l'à-propos |
 | `react-router` | 8.4.0 | MIT | Conserver la notice de copyright |

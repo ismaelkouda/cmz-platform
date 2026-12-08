@@ -34,7 +34,7 @@ export function requestsListExportDisabled(
 
 /**
  * Export métier : récupère le dataset complet via `fetchRows` (backend, mêmes filtres/RBAC),
- * puis génère le fichier `.xlsx` côté client (ExcelJS).
+ * puis génère le fichier `.xlsx` côté client.
  */
 export async function exportRequestsList<TRow>(params: {
     excelExport: ExcelExportPort;

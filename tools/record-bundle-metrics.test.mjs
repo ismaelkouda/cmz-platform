@@ -65,7 +65,6 @@ test('compte les modulepreload initiaux et exclut le script hôte env.js', async
     await asset(root, 'chunk-BBBB.js', 20);
     await asset(root, 'chunk-CCCC.js', 30);
     await asset(root, 'styles-AAAA.css', 40);
-    await asset(root, 'chunk-EXCEL.js', 500_001, 'exceljs');
 
     const result = spawnSync(
         process.execPath,
@@ -91,7 +90,6 @@ test('compte les modulepreload initiaux et exclut le script hôte env.js', async
         { file: 'chunk-CCCC.js', bytes: 30 },
         { file: 'styles-AAAA.css', bytes: 40 },
     ]);
-    assert.equal(metrics.exceljs_lazy_raw_bytes, 500_001);
     assert.equal(metrics.measured_at, '2026-10-01');
 });
 
