@@ -1,29 +1,29 @@
 {
   "schema": 1,
   "configuration": "production",
-  "measured_at": "2026-12-07",
+  "measured_at": "2026-12-08",
   "output_path": "dist/apps/backoffice-angular/browser",
-  "initial_raw_bytes": 754684,
-  "initial_raw_kb": 754.68,
+  "initial_raw_bytes": 755273,
+  "initial_raw_kb": 755.27,
   "initial_files": [
     {
       "file": "polyfills-LN37ZF7U.js",
       "bytes": 2828
     },
     {
-      "file": "main-LHGWLAH4.js",
-      "bytes": 526223
+      "file": "main-C2IVBVHU.js",
+      "bytes": 527896
     },
     {
-      "file": "chunk-DsauLOy6.js",
-      "bytes": 1717
+      "file": "chunk-Da4-SChG.js",
+      "bytes": 633
     },
     {
-      "file": "chunk-Cm4Kbjbq.js",
+      "file": "chunk-DDAY52ak.js",
       "bytes": 183271
     },
     {
-      "file": "chunk-ACI7Jyzv.js",
+      "file": "chunk-BXWNhgQY.js",
       "bytes": 21585
     },
     {
