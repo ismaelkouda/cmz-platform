@@ -31,6 +31,7 @@ export const SECURITY_OVERRIDE_MINIMUMS = Object.freeze({
     qs: '6.16.0',
     'source-map-js': '1.2.2',
     'follow-redirects': '1.16.2',
+    unzipper: '0.12.5',
 });
 
 /**

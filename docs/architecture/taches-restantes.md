@@ -4568,6 +4568,21 @@ gouvernance, sécurité, licences.
     (`string-width-cjs/emoji-regex`) : le résolveur remonte les contextes par
     segment de nom de dépendance, et non par nom d'identité.
 
+    **2026-12-08 — quatrième FORÇAGE : `unzipper` (GHSA-2756-j7rr-9464).**
+    L'avis (Zip Slip, gravité haute, `unzipper` <= 0.12.3, corrigé en 0.12.4)
+    arrive par `exceljs` 4.4.0, sa dernière version, qui exige
+    `unzipper ^0.10.11` : aucune version corrigée dans cette plage.
+    `unzipper: '0.12.5'` entre dans `SECURITY_OVERRIDE_MINIMUMS`. La règle
+    dérivée le classe FORÇAGE (`exceljs -> unzipper@^0.10.11` n'intersecte pas
+    `>=0.12.5`) et exige la surcharge `^0.12.5` ; c'est la seule arête vers
+    `unzipper` tolérée hors plage. Exposition : le produit n'embarque pas
+    `unzipper`, car le build navigateur prend `exceljs/dist/exceljs.min.js`, en
+    écriture seule. Dans `exceljs`, `unzipper` ne sert qu'au lecteur en flux
+    (`stream.xlsx.WorkbookReader`, `unzip.Parse`), que le dépôt n'appelle pas,
+    et le code vulnérable (`Extract`) n'y est pas utilisé. Il reste donc quatre
+    FORÇAGES. Le jour où `exceljs` acceptera `unzipper >=0.12.5`, l'outil
+    demandera le retrait de la surcharge.
+
 - **T4-4** — différé, M, P2, alias `Big Tech gap`. DAST minimal staging (OWASP
   ZAP baseline ou équivalent) post-I-8.
 - **T4-5** — fait, S, P1, alias `Big Tech gap`. Secret scanning pre-push + CI
