@@ -597,6 +597,7 @@ test('la vraie collecte YAML conserve deux restes, les octets des prompts et les
         'nx-migration-outcome.mjs',
         'nx-migration-qualification-guard.mjs',
         'check-workflow-privileges.mjs',
+        'ci-action-versions.mjs',
         'macos-runner-rerun-workflow.mjs',
         'macos-runner-rerun.mjs',
         'audit-exceptions.mjs',
