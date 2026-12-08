@@ -4,8 +4,7 @@
   "private": true,
   "dependencies": {
     "@angular/core": "catalog:",
-    "@cmz/shared-domain": "workspace:*",
-    "exceljs": "catalog:"
+    "@cmz/shared-domain": "workspace:*"
   },
   "devDependencies": {
     "vitest": "^5.1.2"

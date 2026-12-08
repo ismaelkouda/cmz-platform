@@ -31,9 +31,6 @@
       "bytes": 19060
     }
   ],
-  "exceljs_lazy_raw_bytes": 944500,
-  "exceljs_lazy_raw_kb": 944.5,
-  "exceljs_lazy_file": "chunk-FWDbjN89.js",
   "budget_initial_warning": "900kb",
   "budget_initial_error": "1mb",
   "command": "bunx nx run backoffice-angular:build:production"

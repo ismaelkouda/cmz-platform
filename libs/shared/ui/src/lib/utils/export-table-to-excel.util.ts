@@ -27,7 +27,6 @@ export async function exportTableToExcel<T extends Record<string, unknown>>(
         columns: exportColumns,
         data: params.rows,
         sheetName: params.sheetName,
-        autoFilter: true,
     });
 }
 
@@ -38,21 +37,12 @@ function buildExportColumns<T extends Record<string, unknown>>(
 ): ExportColumn[] {
     return cols
         .filter((col) => col.field !== '__action')
-        .map((col) => {
-            let width = 15;
-            if (col.width) {
-                const num = Number.parseFloat(col.width);
-                width = Number.isNaN(num) ? 15 : num;
-            }
-
-            return {
-                field: col.field,
-                header: translate(col.header),
-                width,
-                transform: (value: unknown, row: Record<string, unknown>) =>
-                    transformExportCell(col.field, value, row, rows),
-            };
-        });
+        .map((col) => ({
+            field: col.field,
+            header: translate(col.header),
+            transform: (value: unknown, row: Record<string, unknown>) =>
+                transformExportCell(col.field, value, row, rows),
+        }));
 }
 
 function transformExportCell<T extends Record<string, unknown>>(
