@@ -1,3 +1,4 @@
+import { ciActionVersions } from './ci-action-versions.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,16 +31,41 @@ const real = () => parseYaml(REAL);
 const WRITES = { [FILE]: ALLOWED_JOB_WRITES[FILE] };
 
 /** Applique UNE forme fautive au vrai fichier et rend les violations. */
+const CI_SOURCE = readFileSync(
+    new URL('../.github/workflows/ci.yml', import.meta.url),
+    'utf8'
+);
+const CI = parseYaml(CI_SOURCE);
+const { versions: ACTION_VERSIONS } = ciActionVersions(CI, 'de la relance');
+const ciEntry = {
+    file: 'ci.yml',
+    content: stringifyYaml({
+        on: { push: { branches: ['main'] } },
+        permissions: { contents: 'read' },
+        jobs: {
+            versions: {
+                steps: Object.values(ACTION_VERSIONS).map((uses) => ({ uses })),
+            },
+        },
+    }),
+};
+
 function violations(mutate, file = FILE) {
     const workflow = real();
     mutate(workflow);
-    return checkWorkflows([{ file, content: stringifyYaml(workflow) }], {
+    return checkWorkflows(
+        [{ file, content: stringifyYaml(workflow) }, ciEntry],
+        {
+            writes: WRITES,
+            handovers: {},
+        }
+    );
+}
+const ofText = (content, file = FILE) =>
+    checkWorkflows([{ file, content }, ciEntry], {
         writes: WRITES,
         handovers: {},
     });
-}
-const ofText = (content, file = FILE) =>
-    checkWorkflows([{ file, content }], { writes: WRITES, handovers: {} });
 const contract = (path) =>
     `${FILE} : contrat exact modifié en \`${path}\` ; le fichier doit égaler rerunWorkflow() (tools/macos-runner-rerun-workflow.mjs).`;
 
@@ -63,8 +89,11 @@ test('positif : tous les vrais workflows passent, dont la relance et l’alignem
     assert.equal(FILE, 'macos-runner-rerun.yml');
     assert.ok(workflows.some(({ file }) => file === FILE));
     assert.deepEqual(checkWorkflows(workflows), []);
-    assert.equal(contractDifference(real(), rerunWorkflow()), null);
-    assert.deepEqual(rerunWorkflowErrors(FILE, real()), []);
+    assert.equal(
+        contractDifference(real(), rerunWorkflow(ACTION_VERSIONS)),
+        null
+    );
+    assert.deepEqual(rerunWorkflowErrors(FILE, real(), CI), []);
 });
 
 test('G1 : REVIEWED_EVENTS reste fermé, sans workflow_run', () => {
@@ -92,18 +121,18 @@ test('G5 : WORKFLOW_RUN_FILES dérive des contrats, et chaque fichier réel est 
     for (const file of WORKFLOW_RUN_FILES) {
         const workflow = parseYaml(readFileSync(join(WORKFLOWS, file), 'utf8'));
         assert.deepEqual(
-            WORKFLOW_RUN_CONTRACTS[file](file, workflow),
+            WORKFLOW_RUN_CONTRACTS[file](file, workflow, CI),
             [],
             file
         );
         workflow.name += ' (modifié)';
         assert.deepEqual(
-            WORKFLOW_RUN_CONTRACTS[file](file, workflow).length,
+            WORKFLOW_RUN_CONTRACTS[file](file, workflow, CI).length,
             1,
             file
         );
         const reported = checkWorkflows(
-            [{ file, content: stringifyYaml(workflow) }],
+            [{ file, content: stringifyYaml(workflow) }, ciEntry],
             { writes: { [file]: ALLOWED_JOB_WRITES[file] }, handovers: {} }
         );
         assert.ok(
@@ -114,15 +143,18 @@ test('G5 : WORKFLOW_RUN_FILES dérive des contrats, et chaque fichier réel est 
 });
 
 test('W5 : la condition de decide est écrite à partir de RERUN_EVENTS', () => {
-    const condition = rerunWorkflow().jobs.decide.if;
+    const condition = rerunWorkflow(ACTION_VERSIONS).jobs.decide.if;
     const events = [
         ...condition.matchAll(/workflow_run\.event == '([a-z_]+)'/g),
     ].map(([, event]) => event);
     assert.deepEqual(events, RERUN_EVENTS);
-    assert.notEqual(rerunWorkflow(['push']).jobs.decide.if, condition);
+    assert.notEqual(
+        rerunWorkflow(ACTION_VERSIONS, ['push']).jobs.decide.if,
+        condition
+    );
     assert.deepEqual(
         [
-            ...rerunWorkflow(['push']).jobs.decide.if.matchAll(
+            ...rerunWorkflow(ACTION_VERSIONS, ['push']).jobs.decide.if.matchAll(
                 /event == '([a-z_]+)'/g
             ),
         ].map(([, event]) => event),

@@ -65,6 +65,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      # Déclare le pin suivi par Dependabot. Les téléchargements s’effectuent
+      # dans les workflows consommateurs, avec leurs propres permissions.
+      - name: Version de référence pour le téléchargement d’artefacts
+        if: ${{ false }}
+        uses: actions/download-artifact@v7
+
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # nécessaire pour nx affected --base=origin/main

@@ -1,3 +1,4 @@
+import { readCiActionVersions } from './ci-action-versions.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import semver from 'semver';
@@ -225,7 +226,9 @@ function gitFixture(t, runtime = 'bun', side = 'image') {
                 '-o',
                 'pipefail',
                 '-c',
-                alignmentWorkflow().jobs.publish.steps.at(-1).run,
+                alignmentWorkflow(
+                    readCiActionVersions('de l’alignement').versions
+                ).jobs.publish.steps.at(-1).run,
             ],
             { cwd: root, env, encoding: 'utf8', timeout: 15000 }
         );
@@ -266,7 +269,8 @@ function discover(f) {
             '-o',
             'pipefail',
             '-c',
-            alignmentWorkflow().jobs.prepare.steps[0].run,
+            alignmentWorkflow(readCiActionVersions('de l’alignement').versions)
+                .jobs.prepare.steps[0].run,
         ],
         {
             cwd: f.root,
@@ -318,11 +322,15 @@ function advanceMain(f, divergent = false) {
 }
 
 test('runtime: événement CI rouge admissible, découverte et publication natives dans les quatre sens', (t) => {
-    assert.deepEqual(alignmentWorkflow().on.workflow_run, {
-        workflows: ['CI'],
-        types: ['completed'],
-        branches: ['dependabot/**'],
-    });
+    assert.deepEqual(
+        alignmentWorkflow(readCiActionVersions('de l’alignement').versions).on
+            .workflow_run,
+        {
+            workflows: ['CI'],
+            types: ['completed'],
+            branches: ['dependabot/**'],
+        }
+    );
     for (const runtime of ['node', 'bun'])
         for (const side of ['source', 'image']) {
             const f = gitFixture(t, runtime, side);
@@ -473,7 +481,9 @@ test('runtime: publication native sur dépôt Git de fixture, deux runtimes et d
                     '-o',
                     'pipefail',
                     '-c',
-                    alignmentWorkflow().jobs.prepare.steps[0].run,
+                    alignmentWorkflow(
+                        readCiActionVersions('de l’alignement').versions
+                    ).jobs.prepare.steps[0].run,
                 ],
                 {
                     cwd: f.root,

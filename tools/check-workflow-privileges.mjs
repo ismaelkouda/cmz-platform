@@ -59,6 +59,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse as parseYaml } from 'yaml';
+import {
+    ciActionVersions,
+    workflowActionVersionContentErrors,
+} from './ci-action-versions.mjs';
 import { workflowAuditViolations } from './audit-exceptions.mjs';
 import {
     exactContractErrors,
@@ -80,13 +84,17 @@ export const REVIEWED_EVENTS = [
 // exacte. Une entrée sans contrat ne peut pas exister.
 export const WORKFLOW_RUN_CONTRACTS = {
     'macos-runner-rerun.yml': rerunWorkflowErrors,
-    'runtime-version-alignment.yml': (file, workflow) =>
-        exactContractErrors(
-            file,
-            workflow,
-            alignmentWorkflow(),
-            'alignmentWorkflow()'
-        ),
+    'runtime-version-alignment.yml': (file, workflow, ci) => {
+        const { versions, errors } = ciActionVersions(ci, 'de l’alignement');
+        return errors.length
+            ? errors
+            : exactContractErrors(
+                  file,
+                  workflow,
+                  alignmentWorkflow(versions),
+                  'alignmentWorkflow()'
+              );
+    },
 };
 export const WORKFLOW_RUN_FILES = Object.keys(WORKFLOW_RUN_CONTRACTS);
 
@@ -461,6 +469,13 @@ export function checkWorkflows(
     workflows,
     { writes = ALLOWED_JOB_WRITES, handovers = ALLOWED_SECRET_HANDOVERS } = {}
 ) {
+    const ciEntry = workflows.find(({ file }) => file === 'ci.yml');
+    let ci;
+    try {
+        if (ciEntry) ci = parseYaml(ciEntry.content);
+    } catch {
+        // Le diagnostic YAML est produit pendant la revue du fichier.
+    }
     const known = new Set(workflows.map(({ file }) => file));
     const cited = [
         ...new Set([...Object.keys(writes), ...Object.keys(handovers)]),
@@ -481,7 +496,7 @@ export function checkWorkflows(
                 ...secretViolations(file, workflow, handovers),
                 ...workflowAuditViolations(file, workflow),
                 ...(Object.hasOwn(WORKFLOW_RUN_CONTRACTS, file)
-                    ? WORKFLOW_RUN_CONTRACTS[file](file, workflow)
+                    ? WORKFLOW_RUN_CONTRACTS[file](file, workflow, ci)
                     : []),
             ];
         }),
@@ -509,6 +524,7 @@ async function main() {
     const workflows = loadWorkflows();
     const violations = [
         ...checkWorkflows(workflows),
+        ...workflowActionVersionContentErrors(workflows),
         ...repositoryRuntimeErrors(ROOT),
     ];
     if (violations.length) {

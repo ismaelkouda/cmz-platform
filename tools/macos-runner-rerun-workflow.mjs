@@ -24,6 +24,7 @@
  * Ce fichier n'est jamais exécuté par le workflow : il est lu par le garde.
  */
 
+import { ciActionVersions } from './ci-action-versions.mjs';
 import { RERUN_EVENTS } from './macos-runner-rerun.mjs';
 import { expr, runtimeAssertion } from './runtime-version-workflow.mjs';
 
@@ -90,7 +91,7 @@ export function decideCondition(events = RERUN_EVENTS) {
     ].join(' && ');
 }
 
-export function rerunWorkflow(events = RERUN_EVENTS) {
+export function rerunWorkflow(versions, events = RERUN_EVENTS) {
     return {
         name: RERUN_WORKFLOW_NAME,
         on: { workflow_run: { workflows: ['CI'], types: ['completed'] } },
@@ -113,7 +114,7 @@ export function rerunWorkflow(events = RERUN_EVENTS) {
                 outputs: { decision: expr('steps.decide.outputs.decision') },
                 steps: [
                     {
-                        uses: 'actions/checkout@v7',
+                        uses: versions['actions/checkout'],
                         with: {
                             ref: expr('github.sha'),
                             'persist-credentials': false,
@@ -121,7 +122,7 @@ export function rerunWorkflow(events = RERUN_EVENTS) {
                         },
                     },
                     {
-                        uses: 'actions/setup-node@v7',
+                        uses: versions['actions/setup-node'],
                         with: { 'node-version-file': '.nvmrc' },
                     },
                     runtimeAssertion('node'),
@@ -216,11 +217,16 @@ export function exactContractErrors(file, workflow, expected, origin) {
           ];
 }
 
-export function rerunWorkflowErrors(file, workflow) {
+export function rerunWorkflowErrors(file, workflow, ci) {
+    const { versions, errors } = ciActionVersions(ci, 'de la relance', [
+        'actions/checkout',
+        'actions/setup-node',
+    ]);
+    if (errors.length) return errors;
     return exactContractErrors(
         file,
         workflow,
-        rerunWorkflow(),
+        rerunWorkflow(versions),
         'rerunWorkflow() (tools/macos-runner-rerun-workflow.mjs)'
     );
 }
