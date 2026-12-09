@@ -11,10 +11,6 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import {
-    alignmentWorkflow,
-    runtimeWorkflowErrors,
-} from './runtime-version-workflow.mjs';
 
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
@@ -32,67 +28,6 @@ import {
 
 const TRUSTED = "github.ref == 'refs/heads/main'";
 
-test('B309 : privilèges et étapes réellement fermés, aucun checkout candidat dans publish-bundle', () => {
-    const alignment = alignmentWorkflow();
-    const ci = parseYaml(
-        readFileSync(
-            new URL('../.github/workflows/ci.yml', import.meta.url),
-            'utf8'
-        )
-    );
-    const errors = (value) =>
-        runtimeWorkflowErrors([
-            { file: 'runtime-version-alignment.yml', workflow: value },
-            { file: 'ci.yml', workflow: ci },
-        ]);
-    assert.deepEqual(errors(alignment), []);
-    assert.deepEqual(alignment.jobs['prepare-bundle'].permissions, {
-        contents: 'read',
-        actions: 'read',
-        'pull-requests': 'read',
-    });
-    assert.deepEqual(alignment.jobs['publish-bundle'].permissions, {
-        contents: 'write',
-        actions: 'write',
-        'pull-requests': 'read',
-    });
-    for (const mutate of [
-        (w) => {
-            w.jobs['prepare-bundle'].permissions.contents = 'write';
-        },
-        (w) => {
-            w.jobs['publish-bundle'].permissions.issues = 'write';
-        },
-        (w) => {
-            w.jobs['publish-bundle'].if = '${{ true }}';
-        },
-        (w) => {
-            w.jobs['publish-bundle'].steps[0].with.ref =
-                '${{ github.event.workflow_run.head_sha }}';
-        },
-        (w) => {
-            w.jobs['publish-bundle'].steps.at(-1).run =
-                'node candidate/tools/bundle-metrics-proposal.mjs publish';
-        },
-        (w) => {
-            w.jobs['publish-bundle'].steps.at(-2).run = 'bun install';
-        },
-        (w) => {
-            w.jobs['prepare-bundle'].if =
-                "${{ github.ref == 'refs/heads/main' }}";
-        },
-    ]) {
-        const bad = structuredClone(alignment);
-        mutate(bad);
-        assert.ok(errors(bad).length > 0);
-    }
-    assert.deepEqual(
-        ALLOWED_JOB_WRITES['runtime-version-alignment.yml'].jobs[
-            'publish-bundle'
-        ],
-        ['actions', 'contents']
-    );
-});
 const HANDOVER = (name) => `\${{ ${TRUSTED} && secrets.${name} || '' }}`;
 const DISPATCH = '  schedule:\n    - cron: "0 0 * * *"\n  workflow_dispatch:';
 const REVIEWED = {
@@ -288,6 +223,62 @@ test('refuse une écriture que ne garde pas la ref main', () => {
             /un job qui écrit doit porter `if: github\.ref == 'refs\/heads\/main' && …`/,
             condition
         );
+});
+
+// ─── Clés héritées (P3) ─────────────────────────────────────────────────────
+// Fichiers et jobs sont des clés PROPRES. Lus par `allowed[file]`, un fichier
+// `toString` passait pour relu ; par `reviewedJobs[jobId]`, un job
+// `constructor` (nom de job valide) levait une TypeError et la vraie CLI
+// s'arrêtait sur une pile ; par `jobId in jobs`, un job relu de nom hérité,
+// absent du workflow, n'était pas signalé.
+
+const INHERITED = ['toString', 'constructor', 'hasOwnProperty', '__proto__'];
+
+// Une exception devient un message : l'échec reste une assertion, avec son
+// diff, et le garde doit nommer la cause sans lever.
+function guarded(run) {
+    try {
+        return run();
+    } catch (error) {
+        return [`exception ${error.name} : ${error.message}`];
+    }
+}
+
+function singleJob(id, level, condition = '') {
+    return `jobs:\n  ${id}:\n    runs-on: ubuntu-latest\n${condition}    permissions:\n      contents: ${level}\n    steps:\n      - run: echo ok\n`;
+}
+
+test('P3 (job) : un job de nom hérité est jugé sur ses seules écritures, sans exception', () => {
+    const trusted = `    if: ${TRUSTED} && true\n`;
+    for (const id of INHERITED) {
+        assert.deepEqual(
+            guarded(() => check(readOnly(DISPATCH, singleJob(id, 'read')))),
+            [],
+            `${id} en lecture`
+        );
+        assert.deepEqual(
+            guarded(() =>
+                check(readOnly(DISPATCH, singleJob(id, 'write', trusted)))
+            ),
+            [
+                `f.yml › ${id} : écriture non relue (contents) ; l'ajouter à ALLOWED_JOB_WRITES après revue.`,
+            ],
+            `${id} en écriture non relue`
+        );
+        // Témoin : une écriture relue sous ce nom (clé propre) reste admise.
+        assert.deepEqual(
+            guarded(() =>
+                check(readOnly(DISPATCH, singleJob(id, 'write', trusted)), {
+                    'f.yml': {
+                        events: ['schedule', 'workflow_dispatch'],
+                        jobs: { [id]: ['contents'] },
+                    },
+                })
+            ),
+            [],
+            `${id} en écriture relue`
+        );
+    }
 });
 
 // ─── Secrets ────────────────────────────────────────────────────────────────

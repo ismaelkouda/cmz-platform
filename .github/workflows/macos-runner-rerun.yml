@@ -55,7 +55,7 @@ jobs:
           done < "$dir/cancelled"
           branch="$(jq -r '.head_branch // ""' "$dir/run.json")"
           if test -n "$branch"; then
-            gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" -f branch="$branch" -F per_page=20 > "$dir/branch-runs.json"
+            gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" -f branch="$branch" -F per_page=100 > "$dir/branch-runs.json"
           else
             echo '{"total_count":0,"workflow_runs":[]}' > "$dir/branch-runs.json"
           fi
@@ -88,8 +88,8 @@ jobs:
           branch="$(jq -r '.head_branch // ""' "$RUNNER_TEMP/macos-rerun-run.json")"
           if test "$attempt" != 1; then echo "MACOS_RERUN_SKIPPED run=$RUN_ID reason=attempt"; exit 0; fi
           if test -z "$branch"; then echo "MACOS_RERUN_SKIPPED run=$RUN_ID reason=superseded"; exit 0; fi
-          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" -f branch="$branch" -F per_page=20 > "$RUNNER_TEMP/macos-rerun-branch.json"
-          latest="$(jq -r '[.workflow_runs[].id] | max // 0' "$RUNNER_TEMP/macos-rerun-branch.json")"
+          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" -f branch="$branch" -F per_page=100 > "$RUNNER_TEMP/macos-rerun-branch.json"
+          latest="$(jq -r --arg repo "$GITHUB_REPOSITORY" '[.workflow_runs[] | select(.head_repository.full_name == $repo) | .id] | max // 0' "$RUNNER_TEMP/macos-rerun-branch.json")"
           if test "$latest" != "$RUN_ID"; then echo "MACOS_RERUN_SKIPPED run=$RUN_ID reason=superseded"; exit 0; fi
-          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs" --silent
           echo "MACOS_RERUN_REQUESTED run=$RUN_ID"

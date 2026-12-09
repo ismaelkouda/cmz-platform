@@ -15,17 +15,39 @@
  *     `tools/macos-runner-rerun.mjs`, sans installer de dépendance ;
  *   - `rerun`, avec `actions: write` seul, n'exécute aucun code du dépôt : ni
  *     checkout, ni action, ni `node`. Une étape `gh` relit la tentative et la
- *     branche, puis demande `rerun-failed-jobs` ;
+ *     branche, puis demande `rerun-failed-jobs` ; une tentative illisible ou
+ *     absente fait sauter la relance (`test "$attempt" != 1`, jamais `-gt`) ;
+ *     le POST est `--silent`, pour que `MACOS_RERUN_REQUESTED` sorte sur sa
+ *     propre ligne du journal ;
+ *   - le nom de branche (donnée de la PR) passe à `gh` par `-f`, chaîne
+ *     transmise telle quelle : `-F` lirait le fichier d'une branche nommée
+ *     `@<chemin>` et l'enverrait à l'API ;
+ *   - « run supplanté » ne compte que les runs de CE dépôt : la liste
+ *     `?branch=` de l'API rend aussi les runs des PR de bifurcations de même
+ *     nom de branche, qui n'entrent pas dans le groupe de concurrence. Elle
+ *     est lue sur une page de 100 runs, le maximum de l'API (30 sans
+ *     `per_page`) ;
  *   - une seule valeur de l'événement entre dans les scripts,
  *     `github.event.workflow_run.id`, par `env`, vérifiée numérique par
  *     `if ! [[ … ]]; then exit 1; fi` (forme du workflow d'alignement : un
  *     `[[ … ]]` nu n'arrête pas `set -e` sous bash 3).
  *
+ * Les versions de `actions/checkout` et `actions/setup-node` ne sont pas
+ * écrites ici : elles sont lues dans ci.yml par `ciActionVersions`
+ * (runtime-version-workflow.mjs). Une montée de
+ * Dependabot, qui touche tous les workflows à la fois, reste verte ; une
+ * montée du seul fichier de relance, une action tierce ou un ci.yml qui
+ * emploie deux versions d'une même action restent refusés.
+ *
  * Ce fichier n'est jamais exécuté par le workflow : il est lu par le garde.
  */
 
 import { RERUN_EVENTS } from './macos-runner-rerun.mjs';
-import { expr, runtimeAssertion } from './runtime-version-workflow.mjs';
+import {
+    ciActionVersions,
+    expr,
+    runtimeAssertion,
+} from './runtime-version-workflow.mjs';
 
 export const RERUN_WORKFLOW_NAME =
     'Relance unique des jobs macOS non attribués';
@@ -36,7 +58,7 @@ const runEnv = () => ({
     RUN_ID: expr(EVENT + '.id'),
 });
 const BRANCH_RUNS =
-    'gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" -f branch="$branch" -F per_page=20';
+    'gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" -f branch="$branch" -F per_page=100';
 const script = (lines) => lines.join('\n') + '\n';
 
 export const COLLECT = script([
@@ -73,9 +95,9 @@ export const RERUN = script([
     'if test "$attempt" != 1; then echo "MACOS_RERUN_SKIPPED run=$RUN_ID reason=attempt"; exit 0; fi',
     'if test -z "$branch"; then echo "MACOS_RERUN_SKIPPED run=$RUN_ID reason=superseded"; exit 0; fi',
     BRANCH_RUNS + ' > "$RUNNER_TEMP/macos-rerun-branch.json"',
-    'latest="$(jq -r \'[.workflow_runs[].id] | max // 0\' "$RUNNER_TEMP/macos-rerun-branch.json")"',
+    'latest="$(jq -r --arg repo "$GITHUB_REPOSITORY" \'[.workflow_runs[] | select(.head_repository.full_name == $repo) | .id] | max // 0\' "$RUNNER_TEMP/macos-rerun-branch.json")"',
     'if test "$latest" != "$RUN_ID"; then echo "MACOS_RERUN_SKIPPED run=$RUN_ID reason=superseded"; exit 0; fi',
-    'gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"',
+    'gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs" --silent',
     'echo "MACOS_RERUN_REQUESTED run=$RUN_ID"',
 ]);
 
@@ -90,7 +112,8 @@ export function decideCondition(events = RERUN_EVENTS) {
     ].join(' && ');
 }
 
-export function rerunWorkflow(events = RERUN_EVENTS) {
+/** Forme exacte du workflow ; `versions` vient de `ciActionVersions`. */
+export function rerunWorkflow(versions, events = RERUN_EVENTS) {
     return {
         name: RERUN_WORKFLOW_NAME,
         on: { workflow_run: { workflows: ['CI'], types: ['completed'] } },
@@ -113,7 +136,7 @@ export function rerunWorkflow(events = RERUN_EVENTS) {
                 outputs: { decision: expr('steps.decide.outputs.decision') },
                 steps: [
                     {
-                        uses: 'actions/checkout@v7',
+                        uses: versions['actions/checkout'],
                         with: {
                             ref: expr('github.sha'),
                             'persist-credentials': false,
@@ -121,7 +144,7 @@ export function rerunWorkflow(events = RERUN_EVENTS) {
                         },
                     },
                     {
-                        uses: 'actions/setup-node@v7',
+                        uses: versions['actions/setup-node'],
                         with: { 'node-version-file': '.nvmrc' },
                     },
                     runtimeAssertion('node'),
@@ -216,11 +239,17 @@ export function exactContractErrors(file, workflow, expected, origin) {
           ];
 }
 
-export function rerunWorkflowErrors(file, workflow) {
+/**
+ * Contrat du fichier de relance. `ci` est ci.yml lu (ou `null` s'il manque) :
+ * sans une version unique de chaque action, le contrat est refusé.
+ */
+export function rerunWorkflowErrors(file, workflow, ci) {
+    const { versions, errors } = ciActionVersions(ci, 'du workflow de relance');
+    if (errors.length) return errors.map((error) => `${file} : ${error}`);
     return exactContractErrors(
         file,
         workflow,
-        rerunWorkflow(),
+        rerunWorkflow(versions),
         'rerunWorkflow() (tools/macos-runner-rerun-workflow.mjs)'
     );
 }

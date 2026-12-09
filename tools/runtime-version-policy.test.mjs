@@ -31,10 +31,15 @@ import {
     runtimeWorkflowErrors,
     runtimeAssertion,
     alignmentWorkflow,
+    ciActionVersions,
     productionImageSteps,
 } from './runtime-version-workflow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const { versions: ACTION_VERSIONS } = ciActionVersions(
+    parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')),
+    'de l’alignement'
+);
 const files = () =>
     Object.fromEntries(
         SOURCE_PATHS.map((p) => [p, readFileSync(join(ROOT, p), 'utf8')])
@@ -372,11 +377,14 @@ test('runtime: contrat privilégié fermé, sérialisation, chemin no-op et arte
         );
         assert.ok(runtimeWorkflowErrors(bad).length);
     }
-    assert.deepEqual(alignmentWorkflow().jobs.publish.permissions, {
-        contents: 'write',
-        actions: 'write',
-        'pull-requests': 'read',
-    });
+    assert.deepEqual(
+        alignmentWorkflow(ACTION_VERSIONS).jobs.publish.permissions,
+        {
+            contents: 'write',
+            actions: 'write',
+            'pull-requests': 'read',
+        }
+    );
     assert.deepEqual(runtimeWorkflowErrors(good), []);
 });
 
@@ -567,7 +575,7 @@ test('runtime: chemin rien-à-faire natif sans checkout, setup ou installation',
     );
     const output = join(root, 'output');
     writeFileSync(output, '');
-    const script = alignmentWorkflow().jobs.prepare.steps[0].run;
+    const script = alignmentWorkflow(ACTION_VERSIONS).jobs.prepare.steps[0].run;
     const result = spawnSync(
         '/bin/bash',
         ['-e', '-o', 'pipefail', '-c', script],

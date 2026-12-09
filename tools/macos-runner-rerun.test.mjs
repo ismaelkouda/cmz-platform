@@ -65,9 +65,21 @@ function input(entry) {
                 })),
             ])
         ),
+        // `branch_runs` : runs de CE dépôt ; `fork_runs` : runs de
+        // bifurcations rendus par le même filtre de branche (forme REST).
         branchRuns: {
-            total_count: entry.branch_runs.length,
-            workflow_runs: entry.branch_runs.map((id) => ({ id })),
+            total_count:
+                entry.branch_runs.length + (entry.fork_runs ?? []).length,
+            workflow_runs: [
+                ...entry.branch_runs.map((id) => ({
+                    id,
+                    head_repository: { full_name: FIXTURE.repository },
+                })),
+                ...(entry.fork_runs ?? []).map(([id, full_name]) => ({
+                    id,
+                    head_repository: { full_name },
+                })),
+            ],
         },
     };
 }
@@ -145,8 +157,11 @@ test('rejeu : totaux confrontés à F28 et aux cas ajoutés (K9, R1)', () => {
     const r1 = byOrigin('R1');
     assert.ok(r1.length >= 2 && r1.length <= 3, String(r1.length));
     assert.deepEqual(tally(r1), { conclusion: r1.length });
-    assert.equal(FIXTURE.cases.length, 166 + r1.length);
-    assert.equal(new Set(FIXTURE.cases.map((c) => c.id)).size, 166 + r1.length);
+    // B-4 : runs de bifurcations homonymes plus récents (liste réelle).
+    assert.deepEqual(tally(byOrigin('B4')), { rerun: 1 });
+    const total = 166 + r1.length + 1;
+    assert.equal(FIXTURE.cases.length, total);
+    assert.equal(new Set(FIXTURE.cases.map((c) => c.id)).size, total);
 });
 
 test('C-1 workflow : nom, chemin ou statut différents refusés', () => {
@@ -387,6 +402,29 @@ test('job-not-macos : job Linux annulé sans machine refusé', () => {
         );
 });
 
+// M5 : un runner macOS hébergé porte un libellé qui COMMENCE par `macos-`.
+// Un libellé proche (sans tiret, auto-hébergé, préfixé, autre casse) n'en est
+// pas un ; les profils hébergés, eux, gardent la relance.
+test('job-not-macos (M5) : libellés proches refusés, profils hébergés gardés', () => {
+    for (const [label, decision] of [
+        ['macos', skipped('job-not-macos')],
+        ['self-hosted-macos', skipped('job-not-macos')],
+        ['xmacos-15', skipped('job-not-macos')],
+        ['macOS', skipped('job-not-macos')],
+        ['macos-15', { rerun: true, reason: 'rerun' }],
+        ['macos-26', { rerun: true, reason: 'rerun' }],
+        ['macos-latest', { rerun: true, reason: 'rerun' }],
+        ['macos-15-xlarge', { rerun: true, reason: 'rerun' }],
+    ])
+        assert.deepEqual(
+            variant((v) => {
+                redJob(v).labels = [label];
+            }),
+            decision,
+            label
+        );
+});
+
 test('annotation : texte, niveau et unicité exacts', () => {
     const withAnnotations = (list) =>
         variant((v) => {
@@ -427,7 +465,12 @@ test('annotation : texte, niveau et unicité exacts', () => {
 
 test('C-6 superseded : run plus récent, run absent ou branche vide refusés ; tri par id', () => {
     const runs = (v, ids) => {
-        v.branchRuns = { workflow_runs: ids.map((id) => ({ id })) };
+        v.branchRuns = {
+            workflow_runs: ids.map((id) => ({
+                id,
+                head_repository: { full_name: FIXTURE.repository },
+            })),
+        };
     };
     for (const alter of [
         (v) => runs(v, [v.run.id + 1, v.run.id]),
@@ -450,6 +493,75 @@ test('C-6 superseded : run plus récent, run absent ou branche vide refusés ; t
         variant((v) => runs(v, [v.run.id - 2, v.run.id, v.run.id - 1])),
         { rerun: true, reason: 'rerun' }
     );
+});
+
+test('C-6 (B-4) : seuls les runs de ce dépôt supplantent ; une bifurcation homonyme, non', () => {
+    // Cas réel anonymisé : run relancé, liste de branche réelle avec trois
+    // runs de bifurcations plus récents.
+    const [real] = byOrigin('B4');
+    assert.ok(real?.fork_runs.every(([id]) => id > real.run.id));
+    assert.deepEqual(decideRerun(input(real)), {
+        rerun: true,
+        reason: 'rerun',
+    });
+    const runs = (v, list) => {
+        v.branchRuns = {
+            workflow_runs: list.map(([id, full_name]) => ({
+                id,
+                head_repository:
+                    full_name === undefined ? undefined : { full_name },
+            })),
+        };
+    };
+    const own = FIXTURE.repository;
+    for (const [label, list, decision] of [
+        [
+            'bifurcation plus récente',
+            (id) => [
+                [id + 1, 'fork/repo'],
+                [id, own],
+            ],
+            true,
+        ],
+        [
+            'dépôt de tête absent',
+            (id) => [
+                [id + 1, undefined],
+                [id, own],
+            ],
+            true,
+        ],
+        [
+            'dépôt de tête nul',
+            (id) => [
+                [id + 1, null],
+                [id, own],
+            ],
+            true,
+        ],
+        [
+            'bifurcation et run du dépôt plus récents',
+            (id) => [
+                [id + 1, 'fork/repo'],
+                [id + 2, own],
+                [id, own],
+            ],
+            false,
+        ],
+        [
+            'seulement la bifurcation',
+            (id) => [
+                [id + 1, 'fork/repo'],
+                [id, 'fork/repo'],
+            ],
+            false,
+        ],
+    ])
+        assert.deepEqual(
+            variant((v) => runs(v, list(v.run.id))),
+            decision ? { rerun: true, reason: 'rerun' } : skipped('superseded'),
+            label
+        );
 });
 
 // ─── CLI ────────────────────────────────────────────────────────────────────
