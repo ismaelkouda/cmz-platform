@@ -20,9 +20,17 @@ import {
     identityOf,
     SOURCE_PATHS,
 } from './runtime-version-policy.mjs';
-import { alignmentWorkflow } from './runtime-version-workflow.mjs';
+import { parse } from 'yaml';
+import {
+    alignmentWorkflow,
+    ciActionVersions,
+} from './runtime-version-workflow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const { versions: ACTION_VERSIONS } = ciActionVersions(
+    parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')),
+    'de l’alignement'
+);
 const files = () =>
     Object.fromEntries(
         SOURCE_PATHS.map((p) => [p, readFileSync(join(ROOT, p), 'utf8')])
@@ -225,7 +233,8 @@ function gitFixture(t, runtime = 'bun', side = 'image') {
                 '-o',
                 'pipefail',
                 '-c',
-                alignmentWorkflow().jobs.publish.steps.at(-1).run,
+                alignmentWorkflow(ACTION_VERSIONS).jobs.publish.steps.at(-1)
+                    .run,
             ],
             { cwd: root, env, encoding: 'utf8', timeout: 15000 }
         );
@@ -266,7 +275,7 @@ function discover(f) {
             '-o',
             'pipefail',
             '-c',
-            alignmentWorkflow().jobs.prepare.steps[0].run,
+            alignmentWorkflow(ACTION_VERSIONS).jobs.prepare.steps[0].run,
         ],
         {
             cwd: f.root,
@@ -318,7 +327,7 @@ function advanceMain(f, divergent = false) {
 }
 
 test('runtime: événement CI rouge admissible, découverte et publication natives dans les quatre sens', (t) => {
-    assert.deepEqual(alignmentWorkflow().on.workflow_run, {
+    assert.deepEqual(alignmentWorkflow(ACTION_VERSIONS).on.workflow_run, {
         workflows: ['CI'],
         types: ['completed'],
         branches: ['dependabot/**'],
@@ -473,7 +482,8 @@ test('runtime: publication native sur dépôt Git de fixture, deux runtimes et d
                     '-o',
                     'pipefail',
                     '-c',
-                    alignmentWorkflow().jobs.prepare.steps[0].run,
+                    alignmentWorkflow(ACTION_VERSIONS).jobs.prepare.steps[0]
+                        .run,
                 ],
                 {
                     cwd: f.root,
