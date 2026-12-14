@@ -141,6 +141,7 @@ function gitFixture(t, runtime = 'bun', side = 'image') {
     git('checkout', 'main');
     mkdirSync(join(trusted, 'tools'));
     for (const name of [
+        'ci-action-versions.mjs',
         'runtime-version-policy.mjs',
         'runtime-version-workflow.mjs',
     ])
