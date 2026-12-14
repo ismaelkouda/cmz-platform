@@ -58,17 +58,18 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parse as parseYaml } from 'yaml';
-import {
-    ciActionVersions,
-    workflowActionVersionContentErrors,
-} from './ci-action-versions.mjs';
+import { parseAllDocuments, parse as parseYaml } from 'yaml';
 import { workflowAuditViolations } from './audit-exceptions.mjs';
+import { workflowActionVersionContentErrors } from './ci-action-versions.mjs';
 import {
     exactContractErrors,
     rerunWorkflowErrors,
 } from './macos-runner-rerun-workflow.mjs';
-import { alignmentWorkflow } from './runtime-version-workflow.mjs';
+import {
+    alignmentWorkflow,
+    CI_WORKFLOW,
+    alignmentActionVersions,
+} from './runtime-version-workflow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TRUSTED_REF = "github.ref == 'refs/heads/main'";
@@ -85,15 +86,17 @@ export const REVIEWED_EVENTS = [
 export const WORKFLOW_RUN_CONTRACTS = {
     'macos-runner-rerun.yml': rerunWorkflowErrors,
     'runtime-version-alignment.yml': (file, workflow, ci) => {
-        const { versions, errors } = ciActionVersions(ci, 'de l’alignement');
-        return errors.length
-            ? errors
-            : exactContractErrors(
-                  file,
-                  workflow,
-                  alignmentWorkflow(versions),
-                  'alignmentWorkflow()'
-              );
+        const { versions, errors } = alignmentActionVersions(
+            ci,
+            'du workflow d’alignement'
+        );
+        if (errors.length) return errors.map((error) => `${file} : ${error}`);
+        return exactContractErrors(
+            file,
+            workflow,
+            alignmentWorkflow(versions),
+            'alignmentWorkflow()'
+        );
     },
 };
 export const WORKFLOW_RUN_FILES = Object.keys(WORKFLOW_RUN_CONTRACTS);
@@ -295,7 +298,7 @@ export function permissionViolations(file, workflow, allowed = {}) {
     const root = workflow?.permissions;
     const jobs = isMapping(workflow?.jobs) ? workflow.jobs : {};
     const rootDeclared = root !== undefined;
-    const reviewed = allowed[file];
+    const reviewed = Object.hasOwn(allowed, file) ? allowed[file] : undefined;
     const reviewedJobs = reviewed?.jobs ?? {};
 
     if (rootDeclared && !isMapping(root)) {
@@ -325,7 +328,9 @@ export function permissionViolations(file, workflow, allowed = {}) {
             );
             continue;
         }
-        const expected = [...(reviewedJobs[jobId] ?? [])].sort();
+        const expected = [
+            ...(Object.hasOwn(reviewedJobs, jobId) ? reviewedJobs[jobId] : []),
+        ].sort();
         const actual = writesOf(declared);
         const unexpected = actual.filter((scope) => !expected.includes(scope));
         const obsolete = expected.filter((scope) => !actual.includes(scope));
@@ -355,7 +360,7 @@ export function permissionViolations(file, workflow, allowed = {}) {
         }
     }
     for (const jobId of Object.keys(reviewedJobs)) {
-        if (!(jobId in jobs)) {
+        if (!Object.hasOwn(jobs, jobId)) {
             violations.push(
                 `${file} : ALLOWED_JOB_WRITES cite le job \`${jobId}\`, absent du workflow.`
             );
@@ -390,7 +395,11 @@ function reviewedHandovers(allowed) {
 export function secretViolations(file, workflow, allowed = {}) {
     const violations = [];
     const where = (path) => `${file} › ${path.join('.')}`;
-    const reviewed = new Set(reviewedHandovers(allowed[file]));
+    const reviewed = new Set(
+        reviewedHandovers(
+            Object.hasOwn(allowed, file) ? allowed[file] : undefined
+        )
+    );
     const seen = new Set();
     const bindToReviewedStep = (path, secret) => {
         const [, jobId, , stepIndex, , variable] = path;
@@ -465,21 +474,64 @@ export function secretViolations(file, workflow, allowed = {}) {
     return violations;
 }
 
+// Lecture fermée du texte YAML, pour un workflow sous forme exacte : un seul
+// document, sans erreur, sans avertissement (étiquette inconnue comprise),
+// sans directive `%YAML`. Rend `{ workflow }` ou `{ errors }`, jamais une
+// exception.
+export function workflowSource(text) {
+    const documents = parseAllDocuments(String(text));
+    if (!Array.isArray(documents) || documents.length !== 1)
+        return {
+            errors: [
+                `un seul document YAML attendu, trouvé ${documents?.length ?? 0}`,
+            ],
+        };
+    const [document] = documents;
+    const errors = [
+        ...document.errors.map((error) => `YAML invalide (${error.code})`),
+        ...document.warnings.map(
+            (warning) => `avertissement YAML refusé (${warning.code})`
+        ),
+    ];
+    if (document.directives?.yaml?.explicit)
+        errors.push(
+            'directive %YAML refusée : la version de YAML est celle de GitHub'
+        );
+    return errors.length ? { errors } : { workflow: document.toJS() };
+}
+
+// ci.yml de la liste lue, source des versions d'actions des contrats exacts ;
+// `null` s'il manque ou ne se lit pas (le contrat est alors refusé).
+function ciWorkflowOf(workflows) {
+    const entry = workflows.find(({ file }) => file === CI_WORKFLOW);
+    try {
+        return entry ? parseYaml(entry.content) : null;
+    } catch {
+        return null;
+    }
+}
+
+// Un fichier de WORKFLOW_RUN_CONTRACTS (clé propre seulement, jamais une clé
+// héritée d'Object.prototype) est relu de façon fermée : une étiquette YAML
+// inconnue, un second document ou une directive
+// `%YAML` sont refusés avant la comparaison au contrat.
+function contractErrors(file, content, ci) {
+    if (!Object.hasOwn(WORKFLOW_RUN_CONTRACTS, file)) return [];
+    const source = workflowSource(content);
+    if (source.errors)
+        return source.errors.map((error) => `${file} : ${error}`);
+    return WORKFLOW_RUN_CONTRACTS[file](file, source.workflow, ci);
+}
+
 export function checkWorkflows(
     workflows,
     { writes = ALLOWED_JOB_WRITES, handovers = ALLOWED_SECRET_HANDOVERS } = {}
 ) {
-    const ciEntry = workflows.find(({ file }) => file === 'ci.yml');
-    let ci;
-    try {
-        if (ciEntry) ci = parseYaml(ciEntry.content);
-    } catch {
-        // Le diagnostic YAML est produit pendant la revue du fichier.
-    }
     const known = new Set(workflows.map(({ file }) => file));
     const cited = [
         ...new Set([...Object.keys(writes), ...Object.keys(handovers)]),
     ];
+    const ci = ciWorkflowOf(workflows);
     return [
         ...workflows.flatMap(({ file, content }) => {
             let workflow;
@@ -495,9 +547,7 @@ export function checkWorkflows(
                 ...permissionViolations(file, workflow, writes),
                 ...secretViolations(file, workflow, handovers),
                 ...workflowAuditViolations(file, workflow),
-                ...(Object.hasOwn(WORKFLOW_RUN_CONTRACTS, file)
-                    ? WORKFLOW_RUN_CONTRACTS[file](file, workflow, ci)
-                    : []),
+                ...contractErrors(file, content, ci),
             ];
         }),
         ...cited

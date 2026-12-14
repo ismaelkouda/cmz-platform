@@ -1,14 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 
-export const CI_WORKFLOW = 'ci.yml';
-export const VERSIONED_ACTIONS = [
-    'actions/checkout',
-    'actions/setup-node',
-    'actions/upload-artifact',
-    'actions/download-artifact',
-    'oven-sh/setup-bun',
-];
+import {
+    ALIGNMENT_ACTIONS,
+    CI_WORKFLOW,
+    ciActionVersions as versionsFromCi,
+} from './runtime-version-workflow.mjs';
 
 function actionUses(workflow) {
     return Object.values(workflow?.jobs ?? {}).flatMap((job) =>
@@ -18,22 +15,8 @@ function actionUses(workflow) {
     );
 }
 
-export function ciActionVersions(ci, consumer, actions = VERSIONED_ACTIONS) {
-    const versions = {};
-    const errors = [];
-    const uses = actionUses(ci);
-    for (const action of actions) {
-        const found = [
-            ...new Set(uses.filter((ref) => ref.startsWith(action + '@'))),
-        ].sort();
-        if (found.length === 1 && found[0].length > action.length + 1)
-            versions[action] = found[0];
-        else
-            errors.push(
-                `${CI_WORKFLOW} : une seule version de ${action} attendue (source des versions ${consumer}), trouvé ${JSON.stringify(found)}`
-            );
-    }
-    return { versions, errors };
+export function ciActionVersions(ci, consumer) {
+    return versionsFromCi(ci, consumer, ALIGNMENT_ACTIONS);
 }
 
 export function readCiActionVersions(consumer) {

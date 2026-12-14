@@ -1,8 +1,51 @@
-import { ciActionVersions } from './ci-action-versions.mjs';
-
 // DOCKER-314: contrat des étapes natives, partagé avec les gardes et leurs mutants.
 export const expr = (text) => '$' + '{{ ' + text + ' }}';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const isMapping = (value) =>
+    value !== null && typeof value === 'object' && !Array.isArray(value);
+const show = (value) => JSON.stringify(value) ?? 'rien';
+
+// Versions des actions natives, lues dans ci.yml (une seule version par
+// action), source unique des workflows écrits sous forme exacte : une montée
+// de Dependabot, qui touche tous les workflows à la fois, reste verte.
+export const CI_WORKFLOW = 'ci.yml';
+export const VERSIONED_ACTIONS = ['actions/checkout', 'actions/setup-node'];
+export const ALIGNMENT_ACTIONS = [
+    ...VERSIONED_ACTIONS,
+    'actions/upload-artifact',
+    'actions/download-artifact',
+    'oven-sh/setup-bun',
+];
+
+// `{ 'actions/checkout': 'actions/checkout@v7', … }`, ou une erreur par action
+// que ci.yml emploie en plusieurs versions (ou n'emploie pas). `consumer`
+// nomme, dans le message, le workflow qui dépend de ces versions.
+export function ciActionVersions(ci, consumer, actions = VERSIONED_ACTIONS) {
+    const versions = {};
+    const errors = [];
+    const jobs = isMapping(ci?.jobs) ? Object.values(ci.jobs) : [];
+    for (const action of actions) {
+        const found = new Set();
+        for (const job of jobs)
+            for (const step of Array.isArray(job?.steps) ? job.steps : [])
+                if (
+                    typeof step?.uses === 'string' &&
+                    step.uses.startsWith(`${action}@`)
+                )
+                    found.add(step.uses);
+        if (found.size === 1 && !found.has(`${action}@`))
+            versions[action] = [...found][0];
+        else
+            errors.push(
+                `${CI_WORKFLOW} : une seule version de ${action} attendue (source des versions ${consumer}), trouvé ${show([...found].sort())}`
+            );
+    }
+    return { versions, errors };
+}
+
+export function alignmentActionVersions(ci, consumer) {
+    return ciActionVersions(ci, consumer, ALIGNMENT_ACTIONS);
+}
 
 export function runtimeAssertion(
     runtime,
@@ -421,11 +464,11 @@ export function runtimeWorkflowErrors(entries) {
             }
         }
     }
-    const { versions, errors: versionErrors } = ciActionVersions(
+    const { versions, errors: actionErrors } = alignmentActionVersions(
         ci,
-        'de l’alignement'
+        'du workflow d’alignement'
     );
-    errors.push(...versionErrors);
+    errors.push(...actionErrors);
     if (!same(align, alignmentWorkflow(versions)))
         errors.push(
             'runtime-version-alignment.yml: contrat main/readonly/write/artefact modifié'
