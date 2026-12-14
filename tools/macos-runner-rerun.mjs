@@ -40,15 +40,23 @@
  *                      annotation (`::error`) ; il ne peut pas avoir tourné
  *                      sans étape ni runner.
  *   C-6 `superseded` : le run est le plus récent de `ci.yml` sur sa branche
- *                      (clé de tri : `id` décroissant). Sinon la relance d'un
- *                      vieux run pourrait annuler, par `cancel-in-progress`,
- *                      le run plus récent qui porte la tête de la PR.
+ *                      parmi les runs de CE dépôt (clé de tri : `id`
+ *                      décroissant). Sinon la relance d'un vieux run pourrait
+ *                      annuler, par `cancel-in-progress`, le run plus récent
+ *                      qui porte la tête de la PR. Le filtre `branch` de l'API
+ *                      rend aussi les runs des PR de bifurcations de même nom
+ *                      de branche : ils n'entrent pas dans le groupe de
+ *                      concurrence de ce run et ne le supplantent pas.
  *
  * Limites assumées :
  *   - une PR de ce dépôt contrôle les noms de jobs de SON run : la relance ne
  *     lui donne qu'une tentative de plus, sans privilège nouveau ;
  *   - entre cette décision et la relance, un run plus récent peut naître :
  *     l'étape d'écriture relit la tentative et la branche juste avant ;
+ *   - la liste de branche n'est lue que sur sa première page, de 100 runs
+ *     (`per_page=100`, le maximum de l'API ; 30 sans le paramètre) : plus de
+ *     100 runs de bifurcations plus récents en font sortir ce run, qui n'est
+ *     alors pas relancé (relance à la main) ;
  *   - la file de fusion n'est jamais relancée : la remise en file reste un
  *     acte humain.
  *
@@ -168,7 +176,10 @@ export function decideRerun({
         !Array.isArray(listed)
     )
         return skip('superseded');
-    const newest = [...listed].sort((a, b) => b.id - a.id)[0];
+    const own = listed.filter(
+        (other) => other?.head_repository?.full_name === repository
+    );
+    const newest = own.sort((a, b) => b.id - a.id)[0];
     if (newest?.id !== run.id) return skip('superseded');
     return { rerun: true, reason: 'rerun' };
 }

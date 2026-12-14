@@ -1,5 +1,5 @@
 {
-  "description": "Rejeu DP-1 : tentatives réelles de CI des deux dépôts de l’atelier, du 16 au 24/11/2026, anonymisées. Identifiants fictifs (l’ordre des runs est gardé, clé de tri de C-6) ; SHA, acteurs, titres, horodatages et URL supprimés ; branches renommées ; noms de jobs remplacés ; messages hors des textes de service connus remplacés par <autre>.",
+  "description": "Rejeu DP-1 : tentatives réelles de CI des deux dépôts de l’atelier, du 16 au 24/11/2026, anonymisées. Identifiants fictifs (l’ordre des runs est gardé, clé de tri de C-6) ; SHA, acteurs, titres, horodatages et URL supprimés ; branches renommées ; noms de jobs remplacés ; messages hors des textes de service connus remplacés par <autre>. branch_runs : runs de ci.yml de CE dépôt sur la branche (aucun run de bifurcation dans l’historique CI des deux dépôts, relevé du 2026-12-07) ; fork_runs : runs de bifurcations rendus par le même filtre de branche.",
   "repository": "owner/repo",
   "columns": {
     "jobs": [
@@ -11,14 +11,16 @@
       "steps",
       "runner_name"
     ],
-    "annotations": ["annotation_level", "message"]
+    "annotations": ["annotation_level", "message"],
+    "fork_runs": ["id", "head_repository"]
   },
   "oracles": {
     "simulation": "décision et raison du script indépendant de l’analyse (F28, 2026-11-24) : RELANCE → rerun ; « job failure » → job-not-cancelled ; « merge_group » → event.",
     "simulation-C-1": "décision du script indépendant (pas de relance) ; raison écrite par la règle C-1 (workflow autre que CI → workflow), conception §3.5 corrigée.",
     "K9-attempt": "à la main (K9) : tentative 2 réelle d’un run relancé ; seule C-4 empêche une seconde relance automatique.",
     "K9-concurrence": "à la main (K9) : run annulé par la concurrence → conclusion.",
-    "R1": "à la main (réserve R1 de Fable) : run CI cancelled de la période qui n’est pas une annulation de concurrence (délai dépassé ou annulation manuelle) → conclusion."
+    "R1": "à la main (réserve R1 de Fable) : run CI cancelled de la période qui n’est pas une annulation de concurrence (délai dépassé ou annulation manuelle) → conclusion.",
+    "B4": "à la main (B-4 du relecteur B) : run réel a-056 (push sur main, relancé) ; sa liste de branche reçoit, plus récents que lui, les 3 runs de bifurcations relevés le 2026-12-07 en tête de la liste réelle ?branch=main d’un dépôt public tiers (pull_request de trois bifurcations dont la branche s’appelle main, au-dessus du dernier push du dépôt), anonymisés (ids fictifs, dépôts fork-NN/repo). Ils n’entrent pas dans le groupe de concurrence du run : rerun."
   },
   "cases": [
     {
@@ -16002,6 +16004,111 @@
       "branch_runs": [
         100038, 100022, 100021, 100020, 100017, 100016, 100015, 100014, 100013,
         100012
+      ]
+    },
+    {
+      "id": "b4-001",
+      "lot": "a",
+      "origin": "B4",
+      "oracle": "B4",
+      "expected": {
+        "decision": "rerun",
+        "reason": "rerun"
+      },
+      "run": {
+        "id": 100047,
+        "name": "CI",
+        "path": ".github/workflows/ci.yml",
+        "status": "completed",
+        "conclusion": "failure",
+        "event": "push",
+        "run_attempt": 1,
+        "head_branch": "main",
+        "head_repository": "owner/repo"
+      },
+      "total_count": 15,
+      "jobs": [
+        [784, "job-01", "completed", "success", ["macos-15"], 13, "runner"],
+        [785, "job-02", "completed", "success", ["ubuntu-24.04"], 13, "runner"],
+        [
+          786,
+          "job-03",
+          "completed",
+          "success",
+          ["ubuntu-latest"],
+          36,
+          "runner"
+        ],
+        [787, "job-04", "completed", "success", ["ubuntu-24.04"], 13, "runner"],
+        [788, "job-05", "completed", "success", ["ubuntu-24.04"], 12, "runner"],
+        [789, "job-06", "completed", "success", ["ubuntu-24.04"], 19, "runner"],
+        [790, "job-07", "completed", "success", ["ubuntu-latest"], 8, "runner"],
+        [
+          791,
+          "job-08",
+          "completed",
+          "success",
+          ["ubuntu-latest"],
+          11,
+          "runner"
+        ],
+        [792, "job-09", "completed", "success", ["ubuntu-latest"], 8, "runner"],
+        [793, "job-10", "completed", "cancelled", ["macos-15"], 0, ""],
+        [
+          794,
+          "job-11",
+          "completed",
+          "success",
+          ["ubuntu-latest"],
+          10,
+          "runner"
+        ],
+        [795, "job-12", "completed", "success", ["ubuntu-latest"], 9, "runner"],
+        [
+          796,
+          "job-13",
+          "completed",
+          "success",
+          ["ubuntu-latest"],
+          12,
+          "runner"
+        ],
+        [
+          797,
+          "job-14",
+          "completed",
+          "success",
+          ["ubuntu-latest"],
+          17,
+          "runner"
+        ],
+        [798, "job-15", "completed", "success", ["ubuntu-latest"], 17, "runner"]
+      ],
+      "annotations": {
+        "793": [
+          [
+            "failure",
+            "The job was not acquired by Runner of type hosted even after multiple attempts"
+          ],
+          [
+            "notice",
+            "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+          ],
+          [
+            "notice",
+            "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+          ],
+          [
+            "notice",
+            "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+          ]
+        ]
+      },
+      "branch_runs": [100047, 100036, 100025],
+      "fork_runs": [
+        [900003, "fork-01/repo"],
+        [900002, "fork-02/repo"],
+        [900001, "fork-03/repo"]
       ]
     }
   ]
