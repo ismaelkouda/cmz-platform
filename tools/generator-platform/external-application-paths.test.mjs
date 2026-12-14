@@ -183,6 +183,7 @@ test('EXT01 v4 T-1 : une cible contenant une copie de travail enregistrée est r
     const toolsRoot = join(parent, 'tools-parent/workshop');
     const targetRoot = join(parent, 'target-contains-worktree');
     const worktree = join(targetRoot, 'registered-worktree');
+    const removedWorktree = join(parent, 'removed worktree');
     const hooks = join(parent, 'empty-hooks');
     await mkdir(toolsRoot, { recursive: true });
     await mkdir(hooks);
@@ -226,6 +227,26 @@ test('EXT01 v4 T-1 : une cible contenant une copie de travail enregistrée est r
         git(['worktree', 'list', '--porcelain']).includes(
             'worktree ' + worktree + '\n'
         )
+    );
+    git([
+        'worktree',
+        'add',
+        '--detach',
+        '--no-checkout',
+        removedWorktree,
+        'HEAD',
+    ]);
+    await rm(removedWorktree, { recursive: true });
+    assert.match(
+        git(['worktree', 'list', '--porcelain', '-z']),
+        /worktree [^\0]*removed worktree\0[^]*?\0prunable(?: |\0)/
+    );
+    assert.deepEqual(
+        await externalApplicationContext({
+            workspaceRoot: toolsRoot,
+            targetRoot: removedWorktree,
+        }),
+        { toolsRoot, productRoot: removedWorktree }
     );
     assert.equal(worktree.startsWith(dirname(toolsRoot) + '/'), false);
     const before = await snapshotTree(parent);
