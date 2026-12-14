@@ -1,0 +1,124 @@
+name: Fraîcheur de l'image nginx du relais
+
+# NGINX-FRAICHEUR (b) : chien de garde quotidien de Dependabot. Il compare
+# l'empreinte épinglée dans tools/generator-platform/nginx-harness/Dockerfile
+# à celle que le registre publie pour son tag. Il ne tourne jamais dans la CI
+# des PR : une republication par Docker Hub ne rougit plus main ni les PR.
+# Dependabot (écosystème docker, `.github/dependabot.yml`) ouvre lui-même la
+# PR de mise à jour chaque jour à 05:00 UTC, avec un délai de réserve de
+# 0 jour pour nginx (`cooldown`, décision du propriétaire du 2026-11-30 ; sans
+# cette clé, Dependabot attend 3 jours depuis la dernière republication, donc
+# ne propose rien tant que le tag est republié plus vite).
+#
+# Trois états, pas deux. Ce workflow passe après Dependabot (garde :
+# check-dependabot-policy.mjs, nginxRelayPolicyErrors) mais avec 8 à 12 h de
+# retard réel : une republication entre le passage de Dependabot et ce run n'a
+# PAS encore sa PR. Le contrôle distingue donc 0 (à jour), 3 (EN ATTENTE :
+# republication de moins de 24 h + 12 h, `tag_last_pushed`, ou une PR ouverte
+# touche déjà le dossier du harnais ; job vert, ni issue ni fermeture) et 1
+# (périmé au-delà, sans PR). Les 36 h sont une constante, cohérente avec le
+# cron quotidien et le délai de 0 jour que la garde exige
+# (tools/nginx-relay-constants.mjs). Le contrôle ne lit plus `dependabot.yml`
+# et n'installe aucune dépendance.
+#
+# Limite assumée : il compare l'empreinte à celle du TAG. Un tag qui n'est plus
+# republié (branche nginx arrivée en fin de vie, par exemple `1.29-alpine`,
+# dernier dépôt 2026-04-17) reste « frais » pour toujours, alors que l'image ne
+# reçoit plus de correctifs. Le passage à un tag plus récent est une montée de
+# version ordinaire de Dependabot, qui ne passe pas par ce contrôle.
+#
+# Suivi : une issue unique, ouverte ou actualisée quand le contrôle est rouge
+# (code 1 : périmé, code 2 ou code absent : vérification impossible), FERMÉE
+# quand un run PLANIFIÉ sur main est vert à code 0. Un code 2 n'est jamais
+# fermé comme « à jour », un code 3 ne touche à rien. L'issue est reconnue par
+# son auteur (`github-actions[bot]`) et son étiquette `suivi:nginx-digest`,
+# jamais par son titre ; une issue d'un tiers n'est jamais reprise.
+on:
+  schedule:
+    - cron: '17 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nginx-digest-freshness
+  cancel-in-progress: false
+
+jobs:
+  freshness:
+    name: Empreinte nginx contre le registre
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    # `code` : issue du contrôle (0 à jour, 1 périmé, 2 vérification
+    # impossible, 3 en attente), écrite par le script AVANT la fin de l'étape.
+    # `since` : heures écoulées depuis la republication, quand elle est lue.
+    # Absentes si le script n'a pas pu s'exécuter : le suivi lit l'absence de
+    # `code` comme un échec.
+    outputs:
+      code: ${{ steps.check.outputs.code }}
+      since: ${{ steps.check.outputs.since }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Verify node runtime against source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v$(cat .nvmrc)"
+      # Appel de sa définition package.json (`check:nginx-digest`), sans
+      # installation : le contrôle n'importe que des modules Node natifs. Le
+      # jeton (lecture des PR ouvertes) n'est lu que pour ce contrôle.
+      - name: Empreinte épinglée contre son tag au registre
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/generator-platform/check-nginx-digest.mjs
+
+  # Suivi (décision « 1 » du propriétaire, 2026-12-01) : toute la logique est
+  # dans tools/nginx-digest-followup.mjs et le module générique
+  # tools/issue-followup.mjs, testés comme les autres outils. Aucune logique en
+  # shell, aucune expression dans un `run` : le seul shell est la vérification
+  # du runtime que tools/runtime-version-workflow.mjs impose après tout
+  # `setup-node`. Le jeton et les deux sorties du contrôle ne sont remis qu'à la
+  # dernière étape. `contents: read` est explicite : le checkout en a besoin dès
+  # que le dépôt n'est pas public.
+  #
+  # Tout ce workflow a une FORME exacte (tools/nginx-followup-policy.mjs) :
+  # racine, déclencheurs (cron de tools/nginx-relay-constants.mjs),
+  # `concurrency`, et les deux jobs, avec `check` en dernière étape du contrôle.
+  # Les versions des actions sont celles de ci.yml.
+  followup:
+    name: Issue unique de suivi (main seulement)
+    needs: [freshness]
+    if: github.ref == 'refs/heads/main' && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Verify node runtime against source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v$(cat .nvmrc)"
+      - name: Ouvrir, actualiser ou fermer l'issue unique
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ needs.freshness.outputs.code }}
+          SINCE: ${{ needs.freshness.outputs.since }}
+        run: node tools/nginx-digest-followup.mjs
