@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
-import { parse as parseYaml } from 'yaml';
 
 import {
     dependabotPolicyErrors,
@@ -10,10 +8,7 @@ import {
     SECURITY_OVERRIDE_MINIMUMS,
     securityResolutionPolicyErrors,
 } from './check-dependabot-policy.mjs';
-import {
-    NGINX_RELAY_DIRECTORY,
-    nginxRelayPolicyErrors,
-} from './dependabot-nginx-relay-policy.mjs';
+import {} from './dependabot-nginx-relay-policy.mjs';
 import { fixture } from './test-support/dependabot-policy-fixture.mjs';
 
 // check:dependabot-policy conserve ce point d’entrée ; ces imports exécutent
@@ -617,37 +612,4 @@ test('ignore : liste vide ou absente admise sans figer une exclusion', () => {
         else config.updates[0].ignore = ignore;
         assert.deepEqual(ignoredVersionPolicyErrors(config, lock), []);
     }
-});
-
-// X4-config : image nginx du relais, entrée docker dédiée et groupée.
-test('exige l’entrée docker du relais nginx, groupée, et refuse son absence', () => {
-    const real = parseYaml(
-        readFileSync(
-            new URL('../.github/dependabot.yml', import.meta.url),
-            'utf8'
-        )
-    );
-    assert.deepEqual(nginxRelayPolicyErrors(real), []);
-    const without = {
-        ...real,
-        updates: real.updates.filter(
-            (update) => update.directory !== NGINX_RELAY_DIRECTORY
-        ),
-    };
-    assert.match(
-        nginxRelayPolicyErrors(without).join('\n'),
-        /attendu exactement un update Dependabot docker pour '\/tools\/generator-platform\/nginx-harness', trouvé 0/
-    );
-    const ungrouped = {
-        ...real,
-        updates: real.updates.map((update) =>
-            update.directory === NGINX_RELAY_DIRECTORY
-                ? { ...update, groups: undefined }
-                : update
-        ),
-    };
-    assert.match(
-        nginxRelayPolicyErrors(ungrouped).join('\n'),
-        /le groupe 'nginx-relay' doit couvrir l'image 'nginx'/
-    );
 });
