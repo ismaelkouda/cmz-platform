@@ -56,13 +56,15 @@ function edges(metadata, includeDev) {
 
 function lockedRecords(packages) {
     const byIdentity = new Map();
-    for (const [locator, , metadata = {}] of Object.values(packages)) {
+    for (const [locator, , metadata = {}, integrity] of Object.values(
+        packages
+    )) {
         const locatorSpec = locator.slice(locator.indexOf('@', 1) + 1);
         const identity = locatorSpec.startsWith('npm:')
             ? locatorSpec.slice(4)
             : locator;
         const records = byIdentity.get(identity) ?? [];
-        records.push(metadata);
+        records.push({ metadata, integrity });
         byIdentity.set(identity, records);
     }
     return byIdentity;
@@ -125,7 +127,10 @@ function verifyResolution(lock, name, spec, manifest, peer) {
     }
 }
 
-export function inventoryLicenses(directory, { includeDev = false } = {}) {
+export function inventoryLicenses(
+    directory,
+    { includeDev = false, licenseOf = ({ manifest }) => manifest.license } = {}
+) {
     const root = realpathSync(directory);
     const lock = readLock(root);
     const records = lockedRecords(lock.packages);
@@ -181,13 +186,16 @@ export function inventoryLicenses(directory, { includeDev = false } = {}) {
                     `paquet installé absent de bun.lock : ${identity}`
                 );
             }
-            if (
-                result.has(identity) &&
-                result.get(identity) !== manifest.license
-            ) {
+            const license = licenseOf({
+                identity,
+                manifest,
+                path,
+                locked: matches ?? [],
+            });
+            if (result.has(identity) && result.get(identity) !== license) {
                 throw new Error(`champs license divergents : ${identity}`);
             }
-            result.set(identity, manifest.license);
+            result.set(identity, license);
             const names =
                 manifest.bundledDependencies ?? manifest.bundleDependencies;
             const nestedBundles =
@@ -198,7 +206,10 @@ export function inventoryLicenses(directory, { includeDev = false } = {}) {
                 dirname(path),
                 bundled
                     ? edges(manifest, false)
-                    : compareLockedEdges(matches, identity),
+                    : compareLockedEdges(
+                          matches.map(({ metadata }) => metadata),
+                          identity
+                      ),
                 nestedBundles
             );
         }

@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { checkLicenses } from './check-licenses.mjs';
 import { inventoryLicenses } from './license-lock-inventory.mjs';
 import { evaluateLicense } from './spdx-expression.mjs';
 
@@ -199,3 +200,116 @@ test(
         );
     }
 );
+
+test('le retrait d’une licence approuvée rétablit le refus', (t) => {
+    const root = fixture(t, {
+        rootEdges: { dependencies: { data: '^1' } },
+        packages: { data: ['data@1.0.0', '', {}] },
+        installed: { data: { license: 'CC-BY-4.0' } },
+    });
+    assert.deepEqual(checkLicenses(root).failures, []);
+    assert.match(
+        checkLicenses(root, new Set(['MIT'])).failures.join(),
+        /CC-BY-4.0.*production/
+    );
+});
+
+test('les binaires Lightning CSS dérivent du parent verrouillé ; le même outil en production est refusé', (t) => {
+    const optionalDependencies = { 'lightningcss-platform-fixture': '1.0.0' };
+    const packages = {
+        app: ['app@1.0.0', '', {}],
+        lightningcss: ['lightningcss@1.0.0', '', { optionalDependencies }],
+        'lightningcss-platform-fixture': [
+            'lightningcss-platform-fixture@1.0.0',
+            '',
+            {},
+        ],
+    };
+    const root = fixture(t, {
+        rootEdges: {
+            dependencies: { app: '^1' },
+            devDependencies: { lightningcss: '^1' },
+        },
+        packages,
+        installed: {
+            app: {},
+            lightningcss: { license: 'MPL-2.0', optionalDependencies },
+            'lightningcss-platform-fixture': { license: 'MPL-2.0' },
+        },
+    });
+    assert.deepEqual(checkLicenses(root).failures, []);
+    write(root, 'bun.lock', {
+        workspaces: {
+            '': {
+                name: 'fixture',
+                dependencies: { app: '^1', lightningcss: '^1' },
+            },
+        },
+        packages,
+    });
+    const failures = checkLicenses(root).failures;
+    for (const name of [
+        'lightningcss@1.0.0',
+        'lightningcss-platform-fixture@1.0.0',
+    ]) {
+        assert.ok(
+            failures.some(
+                (failure) =>
+                    failure.startsWith(name) && failure.includes('production')
+            )
+        );
+    }
+    write(root, 'node_modules/lightningcss/package.json', {
+        name: 'lightningcss',
+        version: '1.0.0',
+        license: 'MPL-2.0',
+        optionalDependencies: {},
+    });
+    assert.throws(
+        () => checkLicenses(root),
+        /binaires optionnels différents du verrou/
+    );
+});
+
+test('la métadonnée MIT d’union est liée à la version, l’archive et le fichier LICENSE exacts', (t) => {
+    const integrity =
+        'sha512-N6uOhuW6zO95P3Mel2I2zMsbsanvvtgn6jVqJv4vbVcz/JN0OkL9suomjQGmWtxJQXOCqUJvquc1sMeNz/IwlA==';
+    const rootEdges = {
+        dependencies: { app: '^1' },
+        devDependencies: { union: '^0.5.0' },
+    };
+    const packages = {
+        app: ['app@1.0.0', '', {}],
+        union: ['union@0.5.0', '', {}, integrity],
+    };
+    const root = fixture(t, {
+        rootEdges,
+        packages,
+        installed: { app: {}, union: { version: '0.5.0', license: undefined } },
+    });
+    const file = join(root, 'node_modules/union/LICENSE');
+    writeFileSync(
+        file,
+        readFileSync(new URL('./fixtures/union-0.5.0.LICENSE', import.meta.url))
+    );
+    assert.deepEqual(checkLicenses(root).failures, []);
+    const replaceRecord = (record) =>
+        write(root, 'bun.lock', {
+            workspaces: { '': { name: 'fixture', ...rootEdges } },
+            packages: { ...packages, union: record },
+        });
+    replaceRecord(['union@0.5.0', '', {}, 'sha512-other']);
+    assert.throws(() => checkLicenses(root), /intégrité de l’archive/);
+    replaceRecord(packages.union);
+    writeFileSync(file, 'fichier modifié');
+    assert.throws(() => checkLicenses(root), /empreinte du fichier LICENSE/);
+    replaceRecord(['union@0.5.1', '', {}, integrity]);
+    write(root, 'node_modules/union/package.json', {
+        name: 'union',
+        version: '0.5.1',
+    });
+    assert.match(
+        checkLicenses(root).failures.join(),
+        /union@0.5.1.*champ license absent/
+    );
+});
