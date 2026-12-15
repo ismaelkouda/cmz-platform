@@ -161,6 +161,7 @@ function gitFixture(t, runtime = 'bun', side = 'image') {
         'runtime-version-policy.mjs',
         'runtime-version-workflow.mjs',
         'official-image-digest.mjs',
+        'nginx-relay-constants.mjs',
     ])
         writeFileSync(
             join(trusted, 'tools', name),
@@ -168,9 +169,9 @@ function gitFixture(t, runtime = 'bun', side = 'image') {
         );
     mkdirSync(join(trusted, 'tools/generator-platform'), { recursive: true });
     writeFileSync(
-        join(trusted, 'tools/generator-platform/check-nginx-digest.mjs'),
+        join(trusted, 'tools/generator-platform/check-nginx-image.mjs'),
         readFileSync(
-            join(ROOT, 'tools/generator-platform/check-nginx-digest.mjs')
+            join(ROOT, 'tools/generator-platform/check-nginx-image.mjs')
         )
     );
     writeFileSync(join(trusted, 'package.json'), base['package.json']);

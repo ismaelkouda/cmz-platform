@@ -47,6 +47,9 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
         'tools/security-override-policy.mjs',
         'tools/check-dependabot-assignees.mjs',
         'tools/dependabot-nginx-relay-policy.mjs',
+        'tools/dependabot-nginx-cooldown-source.mjs',
+        'tools/nginx-relay-constants.mjs',
+        '.github/workflows/nginx-digest-freshness.yml',
         'tools/check-library-setup-deps.mjs',
         'tools/library-setup/dependency-resolution.mjs',
         'tools/library-setup/git-tree.mjs',
@@ -59,7 +62,7 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
         'tools/audit-exceptions.mjs',
         'tools/runtime-version-policy.mjs',
         'tools/official-image-digest.mjs',
-        'tools/generator-platform/check-nginx-digest.mjs',
+        'tools/generator-platform/check-nginx-image.mjs',
         'tools/runtime-version-workflow.mjs',
     ]) {
         cpSync(join(source, path), join(root, path));

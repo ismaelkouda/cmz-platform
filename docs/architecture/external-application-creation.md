@@ -1306,11 +1306,21 @@ sous sa racine ou sous `apps/<app>/`, avec ou sans Git. Cette liste est la
 portée de T3 ; un secret au nom arbitraire relève du balayage anti-fuite
 général.
 
-**Image.** `tools/generator-platform/nginx-harness/Dockerfile` (`FROM
-nginx:<tag>@sha256:<digest>`) en est la seule source, suivie par Dependabot
-(écosystème `docker`, groupe `nginx-relay`). `check:nginx-digest` vérifie en CI
-que l'empreinte correspond encore au tag : concordance, empreinte périmée, ou
-vérification impossible (registre injoignable) ; jamais de vert par défaut.
+**Image.** `tools/generator-platform/nginx-harness/Dockerfile`
+(`FROM nginx:<tag>@sha256:<digest>`) en est la seule source. `check:nginx-image`
+vérifie sa structure hors réseau avant la preuve réelle du relais. Le Dockerfile
+de déploiement à la racine garde son entrée Dependabot.
+
+Dependabot suit le harnais chaque jour à 05:00 UTC (écosystème `docker`, groupe
+`nginx-relay`, délai de réserve nul). À 08:17 UTC, le workflow
+`nginx-digest-freshness.yml` compare le digest d'index à celui du tag. Un écart
+de moins de 36 h, ou une PR ouverte touchant le harnais, donne l'état « en
+attente ». Un écart plus ancien sans PR, ou une vérification impossible, ouvre
+ou actualise une issue de suivi. Seul un run planifié sur `main` confirmant la
+concordance ferme cette issue. Relire la PR Dependabot quand elle existe. Sinon,
+consulter le journal de Dependabot pour le harnais puis, si nécessaire,
+soumettre une PR qui actualise uniquement le digest. La fin de vie d'un tag suit
+le circuit ordinaire de mise à jour de version nginx.
 
 **Preuves.** `external-relay.test.mjs` (table unique, gabarit et invariant,
 script de validation par `sh`, proxy de développement sur chemins réels, mode
@@ -1766,8 +1776,8 @@ adresses au lancement (X4-config). Chaque garantie a sa section ci-dessus. Les
 deux produits, `observatory` et `equipment-hire`, sont fictifs.
 
 Le mécanisme est le job CI « External application shells » (Linux, Docker). Il
-lance `test:external-application-shells`, `check:nginx-relay`,
-`check:nginx-digest`, la preuve native T9–T18
+lance `test:external-application-shells`, `check:nginx-image`,
+`check:nginx-relay`, la preuve native T9–T18
 (`check:external-application-shells --backend docker`), la coque servie par le
 relais dans Chromium (`check:nginx-relay-browser`) et les témoins natifs de la
 soumission (`check:page-submit-witnesses`). Les specs de session tournent dans

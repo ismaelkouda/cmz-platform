@@ -143,15 +143,18 @@ updates:
       prefix: 'build(docker)'
 
   # Image nginx du relais extérieur (X4-config) : seule source de son empreinte.
-  # Le suivi du digest par le robot n'est pas documenté : la CI le vérifie
-  # contre son tag (check-nginx-digest.mjs).
+  # Dependabot propose la mise à jour avant le contrôle de fraîcheur quotidien
+  # (nginx-digest-freshness.yml).
   - package-ecosystem: 'docker'
     directory: '/tools/generator-platform/nginx-harness'
     assignees:
       - 'soumailakouda'
     schedule:
-      interval: 'weekly'
-      day: 'monday'
+      interval: 'cron'
+      cronjob: '0 5 * * *'
+      timezone: 'UTC'
+    cooldown:
+      default-days: 0
     commit-message:
       prefix: 'build(docker)'
     groups:

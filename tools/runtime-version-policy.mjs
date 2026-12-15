@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { pinnedNginxImage } from './generator-platform/check-nginx-digest.mjs';
+import { pinnedNginxRuntimeLine } from './generator-platform/check-nginx-image.mjs';
 import { resolveOfficialImageDigest } from './official-image-digest.mjs';
 // DOCKER-314: sources de runtime et substitutions de données, jamais de code PR.
 import assert from 'node:assert/strict';
@@ -391,7 +391,7 @@ function productionPinErrors(files) {
             imageDigests.nodeImage &&
             imageDigests.bunImage &&
             nginx &&
-            pinnedNginxImage(nginx[0])
+            pinnedNginxRuntimeLine(nginx[0])
         )
             return [];
     } catch {
