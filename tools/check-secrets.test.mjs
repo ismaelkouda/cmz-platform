@@ -8,6 +8,7 @@ import {
     mkdtempSync,
     readFileSync,
     readdirSync,
+    realpathSync,
     rmSync,
     writeFileSync,
 } from 'node:fs';
@@ -48,9 +49,10 @@ function fixture(t) {
 
     const local = join(root, 'gitleaks');
     const scanArgs = join(root, 'scan-args');
+    const scanCwd = join(root, 'scan-cwd');
     writeFileSync(
         local,
-        '#!/bin/sh\nprintf "%s\n" "$@" > "$TEST_SCAN_ARGS"\necho "scanner de test"\nexit "${SCAN_STATUS:-0}"\n',
+        '#!/bin/sh\nprintf "%s\n" "$@" > "$TEST_SCAN_ARGS"\necho "scanner de test"\npwd > "$TEST_SCAN_CWD"\nexit "${SCAN_STATUS:-0}"\n',
         { mode: 0o755 }
     );
     const archive = join(root, ASSET);
@@ -100,7 +102,7 @@ syncBuiltinESMExports();
             process.execPath,
             ['--import', preload, join(tools, 'check-secrets.mjs'), ...args],
             {
-                cwd: root,
+                cwd: temp,
                 encoding: 'utf8',
                 env: {
                     ...process.env,
@@ -116,6 +118,7 @@ syncBuiltinESMExports();
                     TEST_EXTRACTION: extraction,
                     TEST_TAR: TAR,
                     TEST_SCAN_ARGS: scanArgs,
+                    TEST_SCAN_CWD: scanCwd,
                     ...env,
                 },
             }
@@ -130,6 +133,7 @@ syncBuiltinESMExports();
     }
 
     return {
+        root,
         archive,
         cached: join(cache, ASSET),
         cache,
@@ -139,6 +143,7 @@ syncBuiltinESMExports();
         pin,
         run,
         scanArgs: () => readFileSync(scanArgs, 'utf8').trimEnd().split('\n'),
+        scanCwd: () => readFileSync(scanCwd, 'utf8').trimEnd(),
     };
 }
 
@@ -223,6 +228,8 @@ test('le scan standard couvre tout l’historique de HEAD et le scan de fichiers
     const files = proof.run({ CI: 'true' });
     assert.equal(files.status, 0, files.stderr);
     const args = proof.scanArgs();
+    assert.deepEqual(args.slice(0, 3), ['detect', '--source', '.']);
+    assert.equal(realpathSync(proof.scanCwd()), realpathSync(proof.root));
     assert.equal(args.at(-1), '--no-git');
     assert.equal(args.includes('--log-opts'), false);
 });

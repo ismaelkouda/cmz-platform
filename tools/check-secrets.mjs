@@ -217,7 +217,8 @@ function scan(bin, opts) {
         );
     }
 
-    const args = ['detect', '--source', ROOT, ...common];
+    // Le scan de fichiers doit fournir des chemins relatifs aux règles ancrées.
+    const args = ['detect', '--source', opts.noGit ? '.' : ROOT, ...common];
     if (opts.noGit) {
         args.push('--no-git');
     } else {
