@@ -76,6 +76,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TRUSTED_REF = "github.ref == 'refs/heads/main'";
 
 export const REVIEWED_EVENTS = [
+    // La ref du groupe gh-readonly-queue est distincte de main.
+    'merge_group',
     'pull_request',
     'push',
     'schedule',
