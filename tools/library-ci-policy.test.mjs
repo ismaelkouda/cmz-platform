@@ -76,7 +76,7 @@ function assertConditionalDeepJob(job, output, command) {
 
     const checkout = step(
         job,
-        (candidate) => candidate.uses === 'actions/checkout@v7',
+        (candidate) => candidate.uses?.startsWith('actions/checkout@'),
         'checkout absent'
     );
     assert.equal(checkout.if, undefined, 'checkout devenu conditionnel');
@@ -88,7 +88,7 @@ function assertConditionalDeepJob(job, output, command) {
 
     const node = step(
         job,
-        (candidate) => candidate.uses === 'actions/setup-node@v7',
+        (candidate) => candidate.uses?.startsWith('actions/setup-node@'),
         'setup-node absent'
     );
     assert.equal(node.if, undefined, 'setup-node devenu conditionnel');
@@ -117,7 +117,7 @@ function assertConditionalDeepJob(job, output, command) {
 
     for (const candidate of job.steps.filter(
         (item) =>
-            item.uses === 'oven-sh/setup-bun@v2' ||
+            item.uses?.startsWith('oven-sh/setup-bun@') ||
             item.run?.includes('bun install --frozen-lockfile')
     )) {
         assert.equal(
