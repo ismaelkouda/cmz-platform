@@ -291,7 +291,11 @@ test('W7 : concurrence par run CI, jamais annulée en cours', () => {
 // ─── Versions d'actions : lues dans ci.yml ──────────────────────────────
 
 const next = (uses) =>
-    uses.replace(/@v(\d+)$/, (_, major) => `@v${Number(major) + 1}`);
+    uses.replace(/@[a-f0-9]{40}$/, (pin) =>
+        pin === '@' + 'f'.repeat(40)
+            ? '@' + 'e'.repeat(40)
+            : '@' + 'f'.repeat(40)
+    );
 /** Montée Dependabot de checkout ET setup-node dans un texte de workflow. */
 const bump = (text) =>
     text
@@ -300,8 +304,8 @@ const bump = (text) =>
         .split(SETUP_NODE)
         .join(next(SETUP_NODE));
 const uses = (from, to) => {
-    assert.equal(REAL.split(`uses: ${from}\n`).length, 2, from);
-    return REAL.replace(`uses: ${from}\n`, `uses: ${to}\n`);
+    assert.equal(REAL.split(`uses: ${from}`).length, 2, from);
+    return REAL.replace(`uses: ${from}`, `uses: ${to}`);
 };
 // ci.yml qui emploie deux versions de checkout : la source est ambiguë.
 const AMBIGUOUS_CI =
@@ -312,8 +316,8 @@ const sourceError = (action, found) =>
     `${FILE} : ${CI_WORKFLOW} : une seule version de ${action} attendue (source des versions du workflow de relance), trouvé ${JSON.stringify(found)}`;
 
 test('V1 : versions lues dans ci.yml ; montée uniforme verte, isolée, tierce ou ambiguë refusée', () => {
-    assert.match(CHECKOUT, /^actions\/checkout@v\d+$/);
-    assert.match(SETUP_NODE, /^actions\/setup-node@v\d+$/);
+    assert.match(CHECKOUT, /^actions\/checkout@[a-f0-9]{40}$/);
+    assert.match(SETUP_NODE, /^actions\/setup-node@[a-f0-9]{40}$/);
     // Montée Dependabot, qui touche tous les workflows à la fois : verte.
     assert.notEqual(bump(REAL), REAL);
     assertExactly(withCi([{ file: FILE, content: bump(REAL) }], bump(CI)), []);

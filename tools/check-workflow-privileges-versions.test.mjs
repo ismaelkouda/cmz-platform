@@ -8,7 +8,7 @@ import {
 } from './check-workflow-privileges.mjs';
 import {
     alignmentWorkflow,
-    ciActionVersions,
+    alignmentActionVersions,
     runtimeWorkflowErrors,
 } from './runtime-version-workflow.mjs';
 
@@ -22,8 +22,8 @@ const read = (name) =>
     );
 const bump = (source) =>
     source.replace(
-        /(actions\/(?:checkout|setup-node)@v)(\d+)/g,
-        (_, action, version) => action + (Number(version) + 1)
+        /(actions\/(?:checkout|setup-node)@)[a-f0-9]{40}/g,
+        (_, action) => action + 'f'.repeat(40)
     );
 
 test('V1-alignement : le garde prend les versions du ci.yml fourni', () => {
@@ -61,9 +61,7 @@ test('B309 : privilèges et étapes réellement fermés, aucun checkout candidat
             'utf8'
         )
     );
-    const alignment = alignmentWorkflow(
-        ciActionVersions(ci, 'de l’alignement').versions
-    );
+    const alignment = alignmentWorkflow(alignmentActionVersions(ci).versions);
     const errors = (value) =>
         runtimeWorkflowErrors([
             { file: 'runtime-version-alignment.yml', workflow: value },

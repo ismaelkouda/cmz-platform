@@ -77,11 +77,11 @@ jobs:
     name: Corpus SEOS — full verify
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -90,7 +90,7 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -166,7 +166,7 @@ jobs:
       # (décision « approche big tech », voir taches-restantes.md OPS-20).
       - name: Publier corpus régénéré (si divergence détectée)
         if: failure() && steps.check_corpus.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: corpus-full-regenerated-${{ github.sha }}
           path: corpus/*.pairs.jsonl

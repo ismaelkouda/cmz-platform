@@ -59,9 +59,9 @@ jobs:
     name: Oracle Tier 2 — backoffice-angular
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -70,7 +70,7 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -143,7 +143,7 @@ jobs:
 
       - name: Publier les profils mémoire du workspace
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: workspace-memory-profiles
           path: test-results/**/workspace-*-profile*.json
@@ -152,7 +152,7 @@ jobs:
 
       - name: Publier le profil mémoire C5 React
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: users-management-react-memory-profile
           path: test-results/**/users-management-react-memory-profile.json
@@ -196,7 +196,7 @@ jobs:
       # constaté 2026-09-11 : macOS 534 473 octets vs CI 534 545 octets).
       - name: Publier bundle-metrics.json mesuré (debug drift)
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundle-metrics-measured
           path: apps/backoffice-angular/bundle-metrics.json
@@ -220,7 +220,7 @@ jobs:
 
       - name: Publier le rapport de composition du bundle
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundle-composition-report
           path: bundle-composition-report.html
@@ -240,9 +240,9 @@ jobs:
           - profile: macos-sandbox
             runner: macos-15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -251,7 +251,7 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -273,11 +273,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -286,7 +286,7 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source

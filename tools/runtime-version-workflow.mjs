@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+
 // DOCKER-314: contrat des étapes natives, partagé avec les gardes et leurs mutants.
 export const expr = (text) => '$' + '{{ ' + text + ' }}';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -10,15 +13,20 @@ const show = (value) => JSON.stringify(value) ?? 'rien';
 // de Dependabot, qui touche tous les workflows à la fois, reste verte.
 export const CI_WORKFLOW = 'ci.yml';
 export const VERSIONED_ACTIONS = ['actions/checkout', 'actions/setup-node'];
+const ALIGNMENT_ACTIONS = [
+    ...VERSIONED_ACTIONS,
+    'oven-sh/setup-bun',
+    'actions/upload-artifact',
+];
 
-// `{ 'actions/checkout': 'actions/checkout@v7', … }`, ou une erreur par action
+// `{ 'actions/checkout': 'actions/checkout@<sha40>', … }`, ou une erreur par action
 // que ci.yml emploie en plusieurs versions (ou n'emploie pas). `consumer`
 // nomme, dans le message, le workflow qui dépend de ces versions.
-export function ciActionVersions(ci, consumer) {
+export function ciActionVersions(ci, consumer, actions = VERSIONED_ACTIONS) {
     const versions = {};
     const errors = [];
     const jobs = isMapping(ci?.jobs) ? Object.values(ci.jobs) : [];
-    for (const action of VERSIONED_ACTIONS) {
+    for (const action of actions) {
         const found = new Set();
         for (const job of jobs)
             for (const step of Array.isArray(job?.steps) ? job.steps : [])
@@ -34,6 +42,49 @@ export function ciActionVersions(ci, consumer) {
             );
     }
     return { versions, errors };
+}
+
+function workflowActionVersions(file, consumer, actions) {
+    const workflow = parse(
+        readFileSync(
+            new URL('../.github/workflows/' + file, import.meta.url),
+            'utf8'
+        )
+    );
+    const result = ciActionVersions(workflow, consumer, actions);
+    return {
+        ...result,
+        errors: result.errors.map((message) => message.replace(/^[^:]+/, file)),
+    };
+}
+
+function downloadArtifactVersion(consumer) {
+    return workflowActionVersions('security-overrides-repair.yml', consumer, [
+        'actions/download-artifact',
+    ]);
+}
+
+export function alignmentActionVersions(ci) {
+    const consumer = 'du workflow d’alignement';
+    const local = ciActionVersions(ci, consumer, ALIGNMENT_ACTIONS);
+    const download = downloadArtifactVersion(consumer);
+    return {
+        versions: { ...local.versions, ...download.versions },
+        errors: [...local.errors, ...download.errors],
+    };
+}
+
+export function nxActionVersions() {
+    const consumer = 'du workflow Nx';
+    const ci = workflowActionVersions(CI_WORKFLOW, consumer, [
+        ...VERSIONED_ACTIONS,
+        'oven-sh/setup-bun',
+    ]);
+    const download = downloadArtifactVersion(consumer);
+    return {
+        versions: { ...ci.versions, ...download.versions },
+        errors: [...ci.errors, ...download.errors],
+    };
 }
 
 export function runtimeAssertion(
@@ -239,7 +290,7 @@ function setupSteps(prefix, condition, versions) {
         },
         runtimeAssertion('node', prefix, condition),
         {
-            uses: 'oven-sh/setup-bun@v2',
+            uses: versions['oven-sh/setup-bun'],
             ...when,
             with: { 'bun-version-file': prefix + 'package.json' },
         },
@@ -306,7 +357,7 @@ export function alignmentWorkflow(versions) {
                             '" >> "$GITHUB_OUTPUT"\n',
                     },
                     {
-                        uses: 'actions/upload-artifact@v7',
+                        uses: versions['actions/upload-artifact'],
                         if: "steps.propose.outputs.changed == 'true'",
                         with: {
                             name: planName,
@@ -345,7 +396,7 @@ export function alignmentWorkflow(versions) {
                         run: 'bun install --frozen-lockfile --ignore-scripts',
                     },
                     {
-                        uses: 'actions/download-artifact@v7',
+                        uses: versions['actions/download-artifact'],
                         with: { name: planName, path: dataPath },
                     },
                     {
@@ -454,7 +505,7 @@ export function runtimeWorkflowErrors(entries) {
         }
     }
     const { versions: alignmentVersions, errors: actionErrors } =
-        ciActionVersions(ci, 'du workflow d’alignement');
+        alignmentActionVersions(ci);
     errors.push(...actionErrors);
     if (!same(align, alignmentWorkflow(alignmentVersions)))
         errors.push(
@@ -492,7 +543,7 @@ export function runtimeWorkflowErrors(entries) {
         ].includes(s.id)
     );
     if (
-        !same(bundles, bundleProductionSteps()) ||
+        !same(bundles, bundleProductionSteps(alignmentVersions)) ||
         bundles.some(
             (s, i) => steps.indexOf(s) !== steps.indexOf(bundles[0]) + i
         )
@@ -511,7 +562,7 @@ export function runtimeWorkflowErrors(entries) {
     return errors;
 }
 
-export function bundleProductionSteps() {
+export function bundleProductionSteps(versions) {
     const active =
         "always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' && steps.nx-bundle-production.outcome == 'success' && steps.nx-bundle-freshness.outcome == 'failure'";
     return [
@@ -544,7 +595,7 @@ export function bundleProductionSteps() {
             if: expr(
                 active + " && steps.bundle-proposal.outputs.active == 'true'"
             ),
-            uses: 'actions/upload-artifact@v7',
+            uses: versions['actions/upload-artifact'],
             with: {
                 name:
                     'bundle-metrics-' +

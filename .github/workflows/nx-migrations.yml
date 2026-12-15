@@ -53,11 +53,11 @@ jobs:
       current: ${{ steps.plan.outputs.current }}
       target: ${{ steps.plan.outputs.target }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -87,11 +87,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -99,7 +99,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -137,12 +137,12 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -150,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -300,7 +300,7 @@ jobs:
           node tools/nx-migration-plan.mjs collect "$RUNNER_TEMP/nx-result" "$JOB_STATUS"
       - name: Journaux et bundle à confronter au run exact
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nx-migration-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/nx-result
@@ -320,11 +320,11 @@ jobs:
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       CALCULATE_RESULT: ${{ needs.calculate.result }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -332,7 +332,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -343,7 +343,7 @@ jobs:
           expected="$(node -p 'require("./package.json").packageManager.slice(4)')"
           test "$(bun --version)" = "$expected"
       - run: bun install --frozen-lockfile --ignore-scripts
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: nx-migration-*-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/nx-assess
@@ -428,12 +428,12 @@ jobs:
       EXPECTED_BUNDLE_SHA256: ${{ needs.calculate.outputs.linux_bundle_sha256 }}
       EXPECTED_HEAD: ${{ needs.calculate.outputs.linux_head }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: nx-migration-ubuntu-latest-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/nx-publish
@@ -521,12 +521,12 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -560,7 +560,7 @@ jobs:
           git switch -c "qualification/nx-$TARGET"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ${{ runner.temp }}/nx-qualified-candidate/.nvmrc
       - name: Verify node runtime against source
@@ -569,7 +569,7 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
         working-directory: ${{ runner.temp }}/nx-qualified-candidate
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: ${{ runner.temp }}/nx-qualified-candidate/package.json
       - name: Verify bun runtime against source
@@ -675,7 +675,7 @@ jobs:
           fi
       - name: Journaux et bundle, sans publication de branche ou de PR
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nx-qualification-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/nx-qualification

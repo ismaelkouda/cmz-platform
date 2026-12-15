@@ -66,8 +66,8 @@ import {
 } from './macos-runner-rerun-workflow.mjs';
 import {
     alignmentWorkflow,
+    alignmentActionVersions,
     CI_WORKFLOW,
-    ciActionVersions,
 } from './runtime-version-workflow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -85,10 +85,7 @@ export const REVIEWED_EVENTS = [
 export const WORKFLOW_RUN_CONTRACTS = {
     'macos-runner-rerun.yml': rerunWorkflowErrors,
     'runtime-version-alignment.yml': (file, workflow, ci) => {
-        const { versions, errors } = ciActionVersions(
-            ci,
-            'du workflow d’alignement'
-        );
+        const { versions, errors } = alignmentActionVersions(ci);
         if (errors.length) return errors.map((error) => `${file} : ${error}`);
         return exactContractErrors(
             file,
@@ -556,6 +553,42 @@ export function checkWorkflows(
     ];
 }
 
+const PINNED_ACTION = /^[\w.-]+\/[\w.-]+(?:\/[\w.-]+)*@[a-f0-9]{40}$/i;
+
+export function workflowActionPinErrors(workflows) {
+    const errors = [];
+    const check = (location, value) => {
+        if (
+            typeof value === 'string' &&
+            (value.startsWith('./') || PINNED_ACTION.test(value))
+        )
+            return;
+        errors.push(
+            `${location} : action externe sans SHA de commit complet (${JSON.stringify(value)})`
+        );
+    };
+    for (const { file, content } of workflows) {
+        const { workflow, errors: parseErrors } = workflowSource(content);
+        if (parseErrors || !isMapping(workflow)) {
+            errors.push(`${file} : YAML invalide pour vérifier les actions`);
+            continue;
+        }
+        for (const [name, job] of Object.entries(workflow.jobs ?? {})) {
+            if (!isMapping(job)) continue;
+            const location = `${file}:jobs.${name}`;
+            if (Object.hasOwn(job, 'uses')) check(location, job.uses);
+            for (const [index, step] of (Array.isArray(job.steps)
+                ? job.steps
+                : []
+            ).entries()) {
+                if (isMapping(step) && Object.hasOwn(step, 'uses'))
+                    check(`${location}.steps[${index}]`, step.uses);
+            }
+        }
+    }
+    return errors;
+}
+
 function loadWorkflows() {
     const directory = join(ROOT, '.github', 'workflows');
     return readdirSync(directory)
@@ -573,6 +606,7 @@ async function main() {
     const workflows = loadWorkflows();
     const violations = [
         ...checkWorkflows(workflows),
+        ...workflowActionPinErrors(workflows),
         ...repositoryRuntimeErrors(ROOT),
     ];
     if (violations.length) {
