@@ -30,6 +30,8 @@ import { parse as parseYaml } from 'yaml';
 import { assigneePolicyErrors } from './check-dependabot-assignees.mjs';
 import { parseJsonc } from './check-library-setup-deps.mjs';
 import { nginxRelayPolicyErrors } from './dependabot-nginx-relay-policy.mjs';
+import { NGINX_FRESHNESS_WORKFLOW } from './nginx-relay-constants.mjs';
+
 import { delegatedIgnorePolicy } from './nx-migration-plan.mjs';
 import { RUNTIME_IMAGES } from './runtime-version-policy.mjs';
 import {
@@ -37,6 +39,14 @@ import {
     SECURITY_OVERRIDE_MINIMUMS,
     securityResolutionPolicyErrors,
 } from './security-override-policy.mjs';
+
+export {
+    NGINX_COOLDOWN_DAYS,
+    NGINX_FRESHNESS_DELAY_MINUTES,
+    NGINX_RELAY_DIRECTORY,
+    nginxCooldownDays,
+    nginxRelayPolicyErrors,
+} from './dependabot-nginx-relay-policy.mjs';
 
 // Les règles de surcharge vivent dans security-override-policy.mjs ; ce point
 // d'entrée les ré-exporte pour ses consommateurs et ses tests.
@@ -578,10 +588,13 @@ function ignoredDependencyPolicyErrors(config, pkg, lock, workflow) {
 
 function main() {
     let config;
+    let configSource;
     try {
-        config = parseYaml(
-            readFileSync(join(ROOT, '.github/dependabot.yml'), 'utf8')
+        configSource = readFileSync(
+            join(ROOT, '.github/dependabot.yml'),
+            'utf8'
         );
+        config = parseYaml(configSource);
     } catch (error) {
         console.error(`✖ .github/dependabot.yml invalide : ${error.message}`);
         process.exit(2);
@@ -609,6 +622,20 @@ function main() {
             process.exit(2);
         }
     }
+    let freshnessWorkflow;
+    try {
+        freshnessWorkflow = parseYaml(
+            readFileSync(
+                join(ROOT, '.github/workflows', NGINX_FRESHNESS_WORKFLOW),
+                'utf8'
+            )
+        );
+    } catch (error) {
+        console.error(
+            `✖ Workflow de fraîcheur nginx illisible : ${error.message}`
+        );
+        process.exit(2);
+    }
     // Une même cause peut être levée par deux règles : une seule ligne.
     const errors = [
         ...new Set([
@@ -622,7 +649,7 @@ function main() {
             ),
             ...securityResolutionPolicyErrors(pkg, lock),
             ...lockRangePolicyErrors(pkg, lock),
-            ...nginxRelayPolicyErrors(config),
+            ...nginxRelayPolicyErrors(config, freshnessWorkflow, configSource),
             ...assigneePolicyErrors(config),
         ]),
     ];

@@ -1315,14 +1315,12 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Tests des chemins, plans, ownership et reprise
         run: bun run test:external-application-shells
+      - name: Structure de l'image nginx épinglée (X4-config)
+        run: bun run check:nginx-image
       # X4-config : relais nginx sur l'image officielle épinglée (en-têtes,
       # amont, redirections, cookies, arrêts sans valeur, contre-mutations).
       - name: Relais nginx de même origine (X4-config)
         run: bun run check:nginx-relay
-      # Filet d'empreinte : l'image épinglée correspond-elle encore à son tag ?
-      # Trois issues fermées ; un registre injoignable rougit l'étape.
-      - name: Empreinte de l'image nginx du relais (X4-config)
-        run: bun run check:nginx-digest
       - name: Racine physique de la preuve hors atelier
         id: external-proof-root
         shell: bash
