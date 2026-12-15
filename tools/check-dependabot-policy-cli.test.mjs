@@ -27,6 +27,7 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'cmz-nx-policy-')));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     mkdirSync(join(root, 'tools/library-setup'), { recursive: true });
+    mkdirSync(join(root, 'tools/generator-platform'), { recursive: true });
     mkdirSync(join(root, '.github/workflows'), { recursive: true });
     mkdirSync(join(root, 'node_modules'));
     // Copies physiques des trois dépendances de ces outils seulement : ce
@@ -57,6 +58,8 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
         'tools/macos-runner-rerun.mjs',
         'tools/audit-exceptions.mjs',
         'tools/runtime-version-policy.mjs',
+        'tools/official-image-digest.mjs',
+        'tools/generator-platform/check-nginx-digest.mjs',
         'tools/runtime-version-workflow.mjs',
     ]) {
         cpSync(join(source, path), join(root, path));

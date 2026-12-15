@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { pinnedNginxImage } from './generator-platform/check-nginx-digest.mjs';
+import { resolveOfficialImageDigest } from './official-image-digest.mjs';
 // DOCKER-314: sources de runtime et substitutions de données, jamais de code PR.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, writeFileSync, lstatSync } from 'node:fs';
@@ -74,7 +76,7 @@ export function versions(files) {
             new RegExp(
                 '^FROM ' +
                     name.replace('/', '\\/') +
-                    ':([^\\s]+) AS [a-zA-Z0-9_-]+$',
+                    ':([^@\\s]+)(?:@(sha256:[a-f0-9]{64}))? AS [a-zA-Z0-9_-]+$',
                 'gm'
             ),
             'FROM ' + name
@@ -83,13 +85,19 @@ export function versions(files) {
             fail('variante image non relue: ' + name);
         const v = match[1].slice(0, -suffix.length);
         if (!stable(v)) fail('tag image non exact: ' + name);
-        return v;
+        return { version: v, digest: match[2] };
     };
+    const bunImage = image(RUNTIME_IMAGES.bunImage);
+    const nodeImage = image(RUNTIME_IMAGES.nodeImage);
     return {
+        imageDigests: {
+            bunImage: bunImage.digest,
+            nodeImage: nodeImage.digest,
+        },
         bunSource: pm.slice(4),
-        bunImage: image(RUNTIME_IMAGES.bunImage),
+        bunImage: bunImage.version,
         nodeSource: nvm.replace(/\n$/, ''),
-        nodeImage: image(RUNTIME_IMAGES.nodeImage),
+        nodeImage: nodeImage.version,
         nodeRange: pkg.engines?.node,
     };
 }
@@ -123,7 +131,7 @@ export function sourceErrors(files) {
     }
 }
 
-function replaceField(files, field, target) {
+function replaceField(files, field, target, digest) {
     const next = { ...files };
     const path = FIELD_PATH[field];
     if (field === 'nodeSource')
@@ -140,7 +148,8 @@ function replaceField(files, field, target) {
                 '^(FROM ' + name + ':)([^\\s]+)( AS [a-zA-Z0-9_-]+)$',
                 'gm'
             ),
-            (_, before, _old, after) => before + target + suffix + after
+            (_, before, _old, after) =>
+                before + target + suffix + (digest ? '@' + digest : '') + after
         );
     }
     return next;
@@ -256,7 +265,8 @@ export function alignmentPlan(
     candidate,
     identity,
     changedPaths,
-    repository
+    repository,
+    resolveDigest = resolveOfficialImageDigest
 ) {
     validateIdentity(identity, identity.repo, identity.mainSha);
     if (sourceErrors(base).length) fail('main doit déjà être aligné');
@@ -267,8 +277,31 @@ export function alignmentPlan(
         b = versions(candidate);
     const changed = FIELDS.filter((field) => a[field] !== b[field]);
     let expected = { ...reference };
-    for (const field of changed)
-        expected = replaceField(expected, field, b[field]);
+    const digestOnly = [];
+    const official = new Map();
+    function digestFor(field, version) {
+        const { name, suffix } = RUNTIME_IMAGES[field];
+        const reference = `${name}:${version}${suffix}`;
+        if (!official.has(reference))
+            official.set(reference, resolveDigest(reference));
+        const digest = official.get(reference);
+        if (!/^sha256:[a-f0-9]{64}$/.test(digest ?? ''))
+            fail('empreinte officielle introuvable : ' + reference);
+        return digest;
+    }
+    for (const field of FIELDS) {
+        const before = a.imageDigests[field];
+        const after = b.imageDigests[field];
+        if (!changed.includes(field) && before === after) continue;
+        if (before && !after) fail('empreinte supprimée : ' + field);
+        if (after && after !== digestFor(field, b[field]))
+            fail('empreinte différente du tag officiel : ' + field);
+        if (before !== after && !changed.includes(field))
+            digestOnly.push(field);
+        expected = replaceField(expected, field, b[field], after);
+    }
+    if (digestOnly.length > 1 || (digestOnly.length && changed.length))
+        fail('un seul runtime ou renouvellement d’empreinte attendu');
     if (!equal(expected, candidate))
         fail('modification hors substitutions de versions');
     const actualPaths = SOURCE_PATHS.filter(
@@ -294,7 +327,8 @@ export function alignmentPlan(
         return null;
     if (changed.length !== 1) fail('une seule demande de version attendue');
     const peer = runtime + (changed[0].endsWith('Source') ? 'Image' : 'Source');
-    const postFiles = replaceField(candidate, peer, target);
+    const digest = b.imageDigests[peer] ? digestFor(peer, target) : undefined;
+    const postFiles = replaceField(candidate, peer, target, digest);
     if (sourceErrors(postFiles).length) fail('réparation incohérente');
     return {
         schema: 1,
@@ -308,14 +342,22 @@ export function alignmentPlan(
     };
 }
 
-export function checkPlan(plan, base, repo, mainSha, repository) {
+export function checkPlan(
+    plan,
+    base,
+    repo,
+    mainSha,
+    repository,
+    resolveDigest
+) {
     validateIdentity(plan?.identity ?? {}, repo, mainSha);
     const expected = alignmentPlan(
         base,
         plan.candidateFiles,
         plan.identity,
         plan.changedPaths,
-        repository
+        repository,
+        resolveDigest
     );
     if (!expected || !equal(expected, plan)) fail('artefact/plan altéré');
     return expected;
@@ -339,6 +381,27 @@ function readFiles(directory) {
 }
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
 
+function productionPinErrors(files) {
+    try {
+        const { imageDigests } = versions(files);
+        const nginx = /^FROM nginx:[^\r\n]+ AS runtime$/m.exec(
+            files.Dockerfile
+        );
+        if (
+            imageDigests.nodeImage &&
+            imageDigests.bunImage &&
+            nginx &&
+            pinnedNginxImage(nginx[0])
+        )
+            return [];
+    } catch {
+        // sourceErrors donne le motif de l'échec du parseur.
+    }
+    return [
+        'Dockerfile : épingles tag et SHA-256 exigées pour les trois images de production',
+    ];
+}
+
 export function repositoryRuntimeErrors(root) {
     const files = readFiles(root);
     const workflows = readdirSync(join(root, '.github/workflows'))
@@ -357,6 +420,7 @@ export function repositoryRuntimeErrors(root) {
     );
     return [
         ...sourceErrors(files),
+        ...productionPinErrors(files),
         ...runtimeWorkflowErrors(workflows),
         ...(frozen && runtimeChecks
             ? []

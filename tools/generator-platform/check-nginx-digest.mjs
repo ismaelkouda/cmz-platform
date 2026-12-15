@@ -8,29 +8,20 @@
 //   1 : empreinte périmée (écart) ;
 //   2 : vérification impossible (registre injoignable, délai, réponse illisible).
 // Jamais de vert par défaut, et l'issue 2 ne masque jamais un écart.
-import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-export const DIGEST_TIMEOUT_MS = 60_000;
+import { resolveOfficialImageDigest } from '../official-image-digest.mjs';
 
 export function pinnedNginxImage(dockerfile) {
     const found =
-        /^FROM nginx:([a-z0-9][a-z0-9.-]*)@(sha256:[a-f0-9]{64})$/m.exec(
+        /^FROM nginx:([a-z0-9][a-z0-9.-]*)@(sha256:[a-f0-9]{64})(?: AS [a-zA-Z0-9_-]+)?$/m.exec(
             dockerfile
         );
     return found ? { tag: found[1], digest: found[2] } : null;
 }
 
-function defaultRun(args) {
-    return spawnSync('docker', args, {
-        encoding: 'utf8',
-        timeout: DIGEST_TIMEOUT_MS,
-        env: { PATH: process.env.PATH, HOME: process.env.HOME },
-    });
-}
-
-export function checkNginxDigest(dockerfile, run = defaultRun) {
+export function checkNginxDigest(dockerfile, run) {
     const pinned = pinnedNginxImage(dockerfile);
     if (!pinned)
         return {
@@ -43,21 +34,9 @@ export function checkNginxDigest(dockerfile, run = defaultRun) {
         code: 2,
         message: `CMZ_NGINX_DIGEST_UNVERIFIABLE ${image} : vérification impossible`,
     };
-    let result;
-    try {
-        result = run(['buildx', 'imagetools', 'inspect', image]);
-    } catch {
-        return unverifiable;
-    }
-    if (!result || result.error || result.signal || result.status !== 0)
-        return unverifiable;
-    const digests = [
-        ...String(result.stdout ?? '').matchAll(
-            /^Digest:\s+(sha256:[a-f0-9]{64})\s*$/gm
-        ),
-    ].map((found) => found[1]);
-    if (digests.length !== 1) return unverifiable;
-    return digests[0] === pinned.digest
+    const digest = resolveOfficialImageDigest(image, run);
+    if (!digest) return unverifiable;
+    return digest === pinned.digest
         ? { code: 0, message: `CMZ_NGINX_DIGEST_OK ${image}` }
         : {
               code: 1,

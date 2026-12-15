@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { checkNginxDigest, pinnedNginxImage } from './check-nginx-digest.mjs';
+import { resolveOfficialImageDigest } from '../official-image-digest.mjs';
 
 const dockerfile = readFileSync(
     new URL('./nginx-harness/Dockerfile', import.meta.url),
@@ -97,5 +98,27 @@ test('X4-config : concordance, empreinte périmée et vérification impossible',
             assert.fail('aucun appel')
         ).code,
         2
+    );
+});
+
+test('la résolution refuse une empreinte présentée pour un autre tag', () => {
+    const image = `nginx:${pinned.tag}`;
+    assert.equal(
+        resolveOfficialImageDigest(image, inspect(pinned.digest)),
+        pinned.digest
+    );
+    assert.equal(
+        resolveOfficialImageDigest(image, () => ({
+            status: 0,
+            stdout: `Name: docker.io/library/nginx:another\nDigest: ${pinned.digest}\n`,
+        })),
+        null
+    );
+    assert.equal(
+        checkNginxDigest(
+            `FROM ${image}@${pinned.digest} AS runtime`,
+            inspect(pinned.digest)
+        ).code,
+        0
     );
 });
