@@ -350,9 +350,8 @@ test('V1 : versions lues dans ci.yml ; montée uniforme verte, isolée, tierce o
     );
 });
 
-// La vraie CLI, sur une copie du dépôt réduite à ce qu'elle lit : tous les
-// modules de tools/ (copie dérivée, aucune liste écrite à la main), les
-// workflows, package.json et .nvmrc.
+// La vraie CLI, sur une copie du dépôt réduite à ce qu'elle lit : modules
+// d'outillage, analyseur nginx de la garde runtime et sources de configuration.
 test('V2 : la vraie CLI suit ci.yml (montée uniforme verte ; isolée, tierce ou ambiguë rouges)', (t) => {
     const root = mkdtempSync(join(tmpdir(), 'macos-rerun-versions-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -360,6 +359,9 @@ test('V2 : la vraie CLI suit ci.yml (montée uniforme verte ; isolée, tierce ou
     for (const file of readdirSync(join(ROOT, 'tools')))
         if (file.endsWith('.mjs'))
             copyFileSync(join(ROOT, 'tools', file), join(root, 'tools', file));
+    const nginxParser = 'tools/generator-platform/check-nginx-image.mjs';
+    mkdirSync(join(root, 'tools/generator-platform'));
+    copyFileSync(join(ROOT, nginxParser), join(root, nginxParser));
     for (const file of ['Dockerfile', 'package.json', '.nvmrc'])
         copyFileSync(join(ROOT, file), join(root, file));
     symlinkSync(join(ROOT, 'node_modules'), join(root, 'node_modules'));
