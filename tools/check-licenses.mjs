@@ -15,6 +15,11 @@ const PERMISSIVE = new Set([
     '0BSD',
     'CC0-1.0',
     'Unlicense',
+    'Zlib',
+    'CC-BY-4.0',
+    'MIT-0',
+    'BlueOak-1.0.0',
+    'Python-2.0',
 ]);
 
 // Exceptions nominatives réservées aux paquets hors clôture de production.
