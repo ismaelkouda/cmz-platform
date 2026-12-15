@@ -14,10 +14,15 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 
-import { compositionSha256 } from './generator-platform/core/composition-registry.mjs';
+import ts from 'typescript';
+
+import {
+    compositionSha256,
+    loadCompositionRegistry,
+} from './generator-platform/core/composition-registry.mjs';
 
 const REPOSITORY = fileURLToPath(new URL('..', import.meta.url));
 const MODULE = 'lifecycle-proof';
@@ -46,6 +51,50 @@ async function exists(path) {
     }
 }
 
+async function copyLifecycleTools(root) {
+    const toolDirectories = ['tools/generator-platform', 'tools/library-setup'];
+    for (const directory of toolDirectories) {
+        await cp(join(REPOSITORY, directory), join(root, directory), {
+            recursive: true,
+        });
+    }
+
+    // Les CLI lancées en sous-processus servent de points d’entrée. Les autres
+    // modules suivent les imports relatifs, y compris hors des dossiers copiés.
+    const registry = loadCompositionRegistry(REPOSITORY);
+    const modules = new Set([
+        'tools/create-module.mjs',
+        'tools/retire-module.mjs',
+        'tools/check-no-orphan-references.mjs',
+        'tools/check-removed-module-tombstones.mjs',
+        ...Object.values(registry.byKind).map(
+            ({ generatorScript }) => generatorScript
+        ),
+    ]);
+    for (const module of modules) {
+        const source = join(REPOSITORY, module);
+        const { importedFiles } = ts.preProcessFile(
+            await readFile(source, 'utf8'),
+            true,
+            true
+        );
+        for (const { fileName } of importedFiles) {
+            if (fileName.startsWith('./') || fileName.startsWith('../')) {
+                modules.add(join(dirname(module), fileName));
+            }
+        }
+        if (
+            !toolDirectories.some((directory) =>
+                module.startsWith(`${directory}/`)
+            )
+        ) {
+            const target = join(root, module);
+            await mkdir(dirname(target), { recursive: true });
+            await copyFile(source, target);
+        }
+    }
+}
+
 async function createWorkspace(
     t,
     {
@@ -58,44 +107,8 @@ async function createWorkspace(
     t.after(() => rm(root, { recursive: true, force: true }));
     t.after(() => rm(external, { recursive: true, force: true }));
 
-    await mkdir(join(root, 'tools'), { recursive: true });
     await mkdir(join(root, 'libs'), { recursive: true });
-    for (const script of [
-        'create-module.mjs',
-        'create-module-gates.mjs',
-        'create-module-policy.mjs',
-        'retire-module.mjs',
-        'module-lifecycle-config.mjs',
-        'module-lifecycle-nx.mjs',
-        'module-lifecycle-plan.mjs',
-        'retire-module-transaction.mjs',
-        'workspace-transaction.mjs',
-        'check-no-orphan-references.mjs',
-        'check-removed-module-tombstones.mjs',
-        'orphan-occurrence.mjs',
-        'orphan-tombstone-update.mjs',
-    ])
-        await copyFile(
-            join(REPOSITORY, 'tools', script),
-            join(root, 'tools', script)
-        );
-    await cp(
-        join(REPOSITORY, 'tools/generator-platform'),
-        join(root, 'tools/generator-platform'),
-        { recursive: true }
-    );
-    // Depuis X2, generate-action-request publie aussi dans un produit
-    // extérieur : generator-platform importe library-setup (bac à sable des
-    // oracles, politique de résolution, fermeture des dépendances).
-    await cp(
-        join(REPOSITORY, 'tools/library-setup'),
-        join(root, 'tools/library-setup'),
-        { recursive: true }
-    );
-    await copyFile(
-        join(REPOSITORY, 'tools/check-library-setup-deps.mjs'),
-        join(root, 'tools/check-library-setup-deps.mjs')
-    );
+    await copyLifecycleTools(root);
     await symlink(
         join(REPOSITORY, 'node_modules'),
         join(root, 'node_modules'),
@@ -202,6 +215,17 @@ function execute(
         },
     });
 }
+
+test('la copie du cycle de vie charge le contrôle nginx et ses imports', async (t) => {
+    const { root } = await createWorkspace(t);
+    const checker = pathToFileURL(
+        join(root, 'tools/generator-platform/check-nginx-image.mjs')
+    );
+    assert.equal(
+        typeof (await import(checker.href)).pinnedNginxImage,
+        'function'
+    );
+});
 
 test('création puis retrait réels sont inverses sans altérer les project.json générés', async (t) => {
     const { root, definitionPath, bin } = await createWorkspace(t);
