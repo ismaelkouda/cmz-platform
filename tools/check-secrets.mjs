@@ -5,7 +5,8 @@
  * Reproduit localement ce que la CI exécute (ADR-0006) : un `--no-verify`
  * local ne passe pas la forge.
  *
- * Binaire piné, mis en cache sous `tools/.cache/gitleaks/` (gitignoré).
+ * Archive épinglée, vérifiée à chaque lecture du cache sous
+ * `tools/.cache/gitleaks/archives/` (gitignoré).
  *
  * Usage :
  *   bun run check:secrets              # historique + tree (mode CI)
@@ -14,8 +15,8 @@
  *   bun run check:secrets -- --pre-push # commits origin/main..HEAD
  *
  * Env :
- *   GITLEAKS_VERSION  override du pin (défaut ci-dessous)
- *   GITLEAKS_BIN      chemin d'un binaire local (skip download)
+ *   GITLEAKS_VERSION  si renseignée, doit correspondre à la version épinglée
+ *   GITLEAKS_BIN      binaire choisi localement, interdit en CI
  */
 
 import {
@@ -24,6 +25,8 @@ import {
     mkdirSync,
     chmodSync,
     mkdtempSync,
+    readFileSync,
+    renameSync,
     rmSync,
 } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -32,31 +35,36 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import { tmpdir } from 'node:os';
 import { get } from 'node:https';
+import { createHash } from 'node:crypto';
+
+// Version et SHA-256 issus du checksums.txt de la release officielle.
+import release from './gitleaks-release.json' with { type: 'json' };
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const VERSION = process.env.GITLEAKS_VERSION ?? '8.24.3';
+const VERSION = release.version;
 const CONFIG = join(ROOT, '.gitleaks.toml');
-const CACHE_DIR = join(ROOT, 'tools', '.cache', 'gitleaks', VERSION);
+const CACHE_DIR = join(
+    ROOT,
+    'tools',
+    '.cache',
+    'gitleaks',
+    'archives',
+    VERSION
+);
 
 function platformAsset() {
-    const p = process.platform;
-    const a = process.arch;
-    const table = {
-        'darwin-arm64': `gitleaks_${VERSION}_darwin_arm64.tar.gz`,
-        'darwin-x64': `gitleaks_${VERSION}_darwin_x64.tar.gz`,
-        'linux-arm64': `gitleaks_${VERSION}_linux_arm64.tar.gz`,
-        'linux-x64': `gitleaks_${VERSION}_linux_x64.tar.gz`,
-    };
-    const key = `${p}-${a === 'x86_64' ? 'x64' : a}`;
-    const asset = table[key];
-    if (!asset) {
-        console.error(
-            `[check:secrets] plateforme non supportée: ${p}/${a}. ` +
-                `Installez gitleaks v${VERSION} et exportez GITLEAKS_BIN.`
+    const { platform, arch } = process;
+    const checksum = release.sha256[`${platform}-${arch}`];
+    if (typeof checksum !== 'string' || !/^[0-9a-f]{64}$/.test(checksum)) {
+        throw new Error(
+            `plateforme non supportée ou empreinte absente : ${platform}/${arch}. ` +
+                `En local, installez gitleaks v${VERSION} et exportez GITLEAKS_BIN.`
         );
-        process.exit(2);
     }
-    return asset;
+    return {
+        filename: `gitleaks_${VERSION}_${platform}_${arch}.tar.gz`,
+        checksum,
+    };
 }
 
 function httpsGet(url) {
@@ -68,10 +76,12 @@ function httpsGet(url) {
                 res.statusCode < 400 &&
                 res.headers.location
             ) {
+                res.resume();
                 httpsGet(res.headers.location).then(resolve, reject);
                 return;
             }
             if (res.statusCode !== 200) {
+                res.resume();
                 reject(new Error(`HTTP ${res.statusCode} pour ${url}`));
                 return;
             }
@@ -80,52 +90,69 @@ function httpsGet(url) {
     });
 }
 
-async function downloadBinary() {
-    if (process.env.GITLEAKS_BIN) {
-        if (!existsSync(process.env.GITLEAKS_BIN)) {
-            console.error(
-                `[check:secrets] GITLEAKS_BIN introuvable: ${process.env.GITLEAKS_BIN}`
-            );
-            process.exit(2);
-        }
-        return process.env.GITLEAKS_BIN;
+function verifiedBytes(path, { filename, checksum }) {
+    const archive = readFileSync(path);
+    const actual = createHash('sha256').update(archive).digest('hex');
+    if (actual !== checksum) {
+        throw new Error(`empreinte SHA-256 incorrecte pour ${filename}`);
+    }
+    return archive;
+}
+
+async function verifiedArchive(asset) {
+    const cached = join(CACHE_DIR, asset.filename);
+    try {
+        return verifiedBytes(cached, asset);
+    } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
     }
 
-    const binName = process.platform === 'win32' ? 'gitleaks.exe' : 'gitleaks';
-    const binPath = join(CACHE_DIR, binName);
-    if (existsSync(binPath)) {
-        return binPath;
-    }
-
-    const asset = platformAsset();
-    const url = `https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/${asset}`;
+    const url = `https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/${asset.filename}`;
     console.error(`[check:secrets] téléchargement gitleaks v${VERSION}…`);
     console.error(`  ${url}`);
 
     mkdirSync(CACHE_DIR, { recursive: true });
-    const tmp = mkdtempSync(join(tmpdir(), 'gitleaks-'));
+    const temp = mkdtempSync(join(CACHE_DIR, 'download-'));
     try {
-        const res = await httpsGet(url);
-        const archivePath = join(tmp, asset);
-        await pipeline(res, createWriteStream(archivePath));
-
-        execFileSync('tar', ['-xzf', archivePath, '-C', CACHE_DIR, binName], {
-            stdio: 'inherit',
-        });
-        if (!existsSync(binPath)) {
-            execFileSync('tar', ['-xzf', archivePath, '-C', CACHE_DIR], {
-                stdio: 'inherit',
-            });
-        }
-        if (!existsSync(binPath)) {
-            throw new Error(
-                `binaire ${binName} absent après extract de ${asset}`
-            );
-        }
-        chmodSync(binPath, 0o755);
-        return binPath;
+        const archivePath = join(temp, asset.filename);
+        await pipeline(await httpsGet(url), createWriteStream(archivePath));
+        const archive = verifiedBytes(archivePath, asset);
+        renameSync(archivePath, cached);
+        return archive;
     } finally {
-        rmSync(tmp, { recursive: true, force: true });
+        rmSync(temp, { recursive: true, force: true });
+    }
+}
+
+async function withBinary(scan) {
+    const requested = process.env.GITLEAKS_VERSION;
+    if (requested !== undefined && requested !== VERSION) {
+        throw new Error(`aucune empreinte épinglée pour Gitleaks ${requested}`);
+    }
+
+    const local = process.env.GITLEAKS_BIN;
+    if (local) {
+        if (process.env.CI || process.env.GITHUB_ACTIONS) {
+            throw new Error('GITLEAKS_BIN est interdit en CI');
+        }
+        if (!existsSync(local)) {
+            throw new Error(`GITLEAKS_BIN introuvable : ${local}`);
+        }
+        return scan(local);
+    }
+
+    const archive = await verifiedArchive(platformAsset());
+    const temp = mkdtempSync(join(tmpdir(), 'gitleaks-'));
+    const bin = join(temp, 'gitleaks');
+    try {
+        execFileSync('tar', ['-xzf', '-', '-C', temp, 'gitleaks'], {
+            input: archive,
+            stdio: ['pipe', 'inherit', 'inherit'],
+        });
+        chmodSync(bin, 0o755);
+        return scan(bin);
+    } finally {
+        rmSync(temp, { recursive: true, force: true });
     }
 }
 
@@ -155,26 +182,19 @@ function run(bin, args, verbose) {
         stdio: 'inherit',
         env: process.env,
     });
-    if (r.error) {
-        console.error(`[check:secrets] échec spawn: ${r.error.message}`);
-        process.exit(2);
-    }
-    process.exit(r.status ?? 1);
+    if (r.error) throw new Error(`échec spawn : ${r.error.message}`);
+    return r.status ?? 1;
 }
 
-async function main() {
-    ensureConfig();
-    const opts = parseArgs(process.argv.slice(2));
-    const bin = await downloadBinary();
+function scan(bin, opts) {
     const common = ['--config', CONFIG, '--redact', '--exit-code', '1'];
 
     if (opts.protect) {
-        run(
+        return run(
             bin,
             ['protect', '--source', ROOT, '--staged', ...common],
             opts.verbose
         );
-        return;
     }
 
     if (opts.prePush) {
@@ -190,19 +210,24 @@ async function main() {
                 `[check:secrets] origin/main absent — scan ${logOpts}`
             );
         }
-        run(
+        return run(
             bin,
             ['detect', '--source', ROOT, '--log-opts', logOpts, ...common],
             opts.verbose
         );
-        return;
     }
 
     const args = ['detect', '--source', ROOT, ...common];
     if (opts.noGit) {
         args.push('--no-git');
     }
-    run(bin, args, opts.verbose);
+    return run(bin, args, opts.verbose);
+}
+
+async function main() {
+    ensureConfig();
+    const opts = parseArgs(process.argv.slice(2));
+    process.exitCode = await withBinary((bin) => scan(bin, opts));
 }
 
 main().catch((err) => {

@@ -466,6 +466,9 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
 
+      - name: Vérifier l’intégrité du téléchargement Gitleaks
+        run: node --test tools/check-secrets.test.mjs
+
       - name: check:secrets (gitleaks detect)
         run: node tools/check-secrets.mjs
 
