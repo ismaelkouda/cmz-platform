@@ -9,7 +9,7 @@
  * `tools/.cache/gitleaks/archives/` (gitignoré).
  *
  * Usage :
- *   bun run check:secrets              # historique + tree (mode CI)
+ *   bun run check:secrets              # historique de HEAD (mode CI)
  *   bun run check:secrets -- --no-git  # tree fichiers uniquement
  *   bun run check:secrets -- --protect # index / staged (option pre-commit)
  *   bun run check:secrets -- --pre-push # commits origin/main..HEAD
@@ -220,6 +220,10 @@ function scan(bin, opts) {
     const args = ['detect', '--source', ROOT, ...common];
     if (opts.noGit) {
         args.push('--no-git');
+    } else {
+        // Gitleaks utilise --all sans log-opts. La CI vérifie le commit checkouté
+        // et son historique, même si le clone contient d'autres branches.
+        args.push('--log-opts', '--full-history HEAD');
     }
     return run(bin, args, opts.verbose);
 }

@@ -47,9 +47,10 @@ function fixture(t) {
     writeFileSync(join(root, '.gitleaks.toml'), '# Fixture du lanceur\n');
 
     const local = join(root, 'gitleaks');
+    const scanArgs = join(root, 'scan-args');
     writeFileSync(
         local,
-        '#!/bin/sh\necho "scanner de test"\nexit "${SCAN_STATUS:-0}"\n',
+        '#!/bin/sh\nprintf "%s\n" "$@" > "$TEST_SCAN_ARGS"\necho "scanner de test"\nexit "${SCAN_STATUS:-0}"\n',
         { mode: 0o755 }
     );
     const archive = join(root, ASSET);
@@ -94,10 +95,10 @@ syncBuiltinESMExports();
 `
     );
 
-    function run(env = {}) {
+    function run(env = {}, args = ['--no-git']) {
         const result = spawnSync(
             process.execPath,
-            ['--import', preload, join(tools, 'check-secrets.mjs'), '--no-git'],
+            ['--import', preload, join(tools, 'check-secrets.mjs'), ...args],
             {
                 cwd: root,
                 encoding: 'utf8',
@@ -114,6 +115,7 @@ syncBuiltinESMExports();
                     TEST_DOWNLOAD: download,
                     TEST_EXTRACTION: extraction,
                     TEST_TAR: TAR,
+                    TEST_SCAN_ARGS: scanArgs,
                     ...env,
                 },
             }
@@ -136,6 +138,7 @@ syncBuiltinESMExports();
         local,
         pin,
         run,
+        scanArgs: () => readFileSync(scanArgs, 'utf8').trimEnd().split('\n'),
     };
 }
 
@@ -207,4 +210,19 @@ test('refuse GITLEAKS_BIN en CI et conserve son usage local explicite', (t) => {
     assert.match(local.stdout, /scanner de test/);
     assert.equal(existsSync(proof.download), false);
     assert.equal(existsSync(proof.extraction), false);
+});
+
+test('le scan standard couvre tout l’historique de HEAD et le scan de fichiers conserve son mode', (t) => {
+    const proof = fixture(t);
+    const history = proof.run({ CI: 'true' }, []);
+    assert.equal(history.status, 0, history.stderr);
+    assert.deepEqual(proof.scanArgs().slice(-2), [
+        '--log-opts',
+        '--full-history HEAD',
+    ]);
+    const files = proof.run({ CI: 'true' });
+    assert.equal(files.status, 0, files.stderr);
+    const args = proof.scanArgs();
+    assert.equal(args.at(-1), '--no-git');
+    assert.equal(args.includes('--log-opts'), false);
 });

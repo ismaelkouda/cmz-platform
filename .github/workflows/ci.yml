@@ -446,7 +446,7 @@ jobs:
 
   # ─── Job T4-5 : secret scanning (gitleaks) ───────────────────────────────
   # ADR-0006 : même contrôle que husky pre-push (`check:secrets -- --pre-push`).
-  # Ici scan **complet** de l'historique git (detect, blocking).
+  # Ici scan de tout l’historique du commit vérifié (detect, blocking).
   # Binaire piné via tools/check-secrets.mjs — 0 secret GITLEAKS_LICENSE.
   secrets:
     name: Secret scan (gitleaks)
