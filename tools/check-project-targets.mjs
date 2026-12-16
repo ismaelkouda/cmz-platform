@@ -22,8 +22,9 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const LIBS = join(ROOT, 'libs');
 const NX_JSON = join(ROOT, 'nx.json');
 
@@ -80,42 +81,17 @@ function eslintPluginCoversLibs(nxConfig) {
     return { ok: true };
 }
 
-/**
- * Régression revue-finale M-3 : la première version appelait `bunx`
- * directement — si le binaire n'est pas résolvable dans le `PATH` (arrive
- * selon l'environnement d'exécution, cf. `bunx nx ...` non garanti partout),
- * `spawnSync ENOENT` faisait `process.exit(1)` immédiatement, avant même
- * d'afficher les violations déjà trouvées par les étapes 1/2. Corrigé en
- * essayant plusieurs façons d'invoquer `nx` (jamais un unique chemin en
- * dur), et en **dégradant en avertissement non bloquant** — pas en échec
- * dur — si aucune ne fonctionne : la contre-vérification par le graphe Nx
- * réel (étape 3) est la plus fiable (elle voit build déclaré + lint
- * inféré ensemble), mais son indisponibilité ne doit pas invalider les
- * deux vérifications statiques déjà faites.
- */
-function tryInvokeNx(args) {
-    const attempts = [
-        ['bunx', ['nx', ...args]],
-        [join(ROOT, 'node_modules', '.bin', 'nx'), args],
-        ['npx', ['nx', ...args]],
-    ];
-    let lastError;
-    for (const [cmd, cmdArgs] of attempts) {
-        try {
-            return execFileSync(cmd, cmdArgs, {
-                cwd: ROOT,
-                encoding: 'utf8',
-                stdio: ['ignore', 'pipe', 'pipe'],
-            });
-        } catch (err) {
-            lastError = err;
-        }
-    }
-    throw lastError;
-}
-
 function nxProjectsWithTarget(target) {
-    const out = tryInvokeNx(['show', 'projects', '--with-target=' + target]);
+    const nx = join(ROOT, 'node_modules', '.bin', 'nx');
+    const out = execFileSync(
+        nx,
+        ['show', 'projects', '--with-target=' + target],
+        {
+            cwd: ROOT,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+        }
+    );
     const trimmed = out.trim();
     if (!trimmed) return new Set();
 
@@ -185,12 +161,7 @@ if (!pluginCheck.ok) {
     errors++;
 }
 
-// --- 3. Contre-vérification Nx (targets effectifs) — best-effort ---------
-// Dégradée en avertissement, pas en échec dur : c'est la vérification la
-// plus fiable (build déclaré + lint inféré, vus ensemble par Nx), mais son
-// indisponibilité (aucune des 3 façons d'invoquer `nx` n'a fonctionné) ne
-// doit pas invalider les résultats déjà obtenus par les étapes 1 et 2.
-let crossCheckSkipped = false;
+// --- 3. Contre-vérification obligatoire par le graphe Nx local ---------
 try {
     const withBuild = nxProjectsWithTarget('build');
     const withLint = nxProjectsWithTarget('lint');
@@ -209,19 +180,16 @@ try {
         }
     }
 } catch (err) {
-    crossCheckSkipped = true;
-    console.warn(
-        `⚠️  contre-vérification Nx ignorée (bunx/nx/npx tous indisponibles) : ${err.message}`
+    errors++;
+    console.error(
+        '❌  Contre-vérification Nx locale impossible. Vérifier bun install --frozen-lockfile.'
     );
-    console.warn(
-        '   Résultat basé uniquement sur les vérifications statiques (project.json + nx.json).'
-    );
+    console.error(err.message);
 }
 
 if (errors === 0) {
     console.log(
-        `✅  ${files.length} libs — targets build + lint présents (déclaré/inféré)` +
-            (crossCheckSkipped ? ' — contre-vérification Nx ignorée' : '')
+        `✅  ${files.length} libs — targets build + lint présents (déclaré/inféré)`
     );
     process.exit(0);
 }

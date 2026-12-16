@@ -4,5 +4,10 @@
 # « bun: not found » incompréhensible. Voir ADR-0006.
 export PATH="$HOME/.bun/bin:$HOME/.npm-global/bin:$PATH"
 
+if [ ! -x ./node_modules/.bin/lint-staged ]; then
+    echo "lint-staged local absent. Exécuter bun install --frozen-lockfile." >&2
+    exit 1
+fi
+
 bun run check:weight
-bunx lint-staged
+./node_modules/.bin/lint-staged

@@ -4,7 +4,8 @@
 //   - le Dockerfile du harnais est la seule source de l'image : une seule
 //     ligne FROM, `FROM nginx:<majeure>.<mineure>-alpine@sha256:<64 hex>` ;
 //   - aucun autre fichier suivi n'épingle nginx par empreinte, et aucun autre
-//     Dockerfile du harnais ne tire nginx ;
+//     Dockerfile du harnais ne tire nginx. Le seul autre épinglage admis
+//     est le FROM AS runtime du Dockerfile racine, dédié au déploiement ;
 //   - `pinnedNginxImage` est le seul analyseur de cette ligne : le relais
 //     (`renderers/external-relay-renderer.mjs`) et la fraîcheur
 //     (`check-nginx-digest.mjs`) le consomment.
@@ -23,6 +24,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 const FROM_INSTRUCTION = /^\s*FROM\b/i;
 const PINNED_FROM = /^FROM nginx:([a-z0-9][a-z0-9.-]*)@(sha256:[a-f0-9]{64})$/;
+const RUNTIME_ALIAS = ' AS runtime';
 const TAG_POLICY = /^\d+\.\d+-alpine$/;
 // Toute référence à l'image nginx qui porte une empreinte, quelle qu'en soit
 // la casse ou le préfixe de registre.
@@ -53,6 +55,11 @@ export function pinnedNginxImage(dockerfile) {
     };
 }
 
+export function pinnedNginxRuntimeLine(line) {
+    if (!line.endsWith(RUNTIME_ALIAS)) return null;
+    return pinnedNginxImage(line.slice(0, -RUNTIME_ALIAS.length));
+}
+
 // `files` : fichiers suivis `{ path, text }`, chemins POSIX relatifs.
 export function nginxImageStructureErrors(dockerfile, files = []) {
     const errors = [];
@@ -81,7 +88,16 @@ export function nginxImageStructureErrors(dockerfile, files = []) {
         if (path === NGINX_HARNESS_DOCKERFILE) continue;
         const relayDockerfile =
             path.startsWith(RELAY_PREFIX) && OTHER_DOCKERFILE.test(path);
+        let productionPinSeen = false;
         lines(text).forEach((line, index) => {
+            if (
+                path === 'Dockerfile' &&
+                !productionPinSeen &&
+                pinnedNginxRuntimeLine(line)
+            ) {
+                productionPinSeen = true;
+                return;
+            }
             if (DIGEST_PIN.test(line))
                 errors.push(
                     `${path}:${index + 1} : épinglage de nginx hors du Dockerfile du harnais`

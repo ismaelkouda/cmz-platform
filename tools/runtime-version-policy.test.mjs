@@ -1,3 +1,4 @@
+import './runtime-version-image-digests.test.mjs';
 import './runtime-version-publication.test.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -40,10 +41,20 @@ const { versions: ACTION_VERSIONS } = alignmentActionVersions(
     parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')),
     'de l’alignement'
 );
-const files = () =>
+const actualFiles = () =>
     Object.fromEntries(
         SOURCE_PATHS.map((p) => [p, readFileSync(join(ROOT, p), 'utf8')])
     );
+// Les cas historiques sans empreinte ne dépendent pas du registre. Les cas
+// épinglés sont vérifiés à part avec un résolveur borné.
+const files = () => {
+    const source = actualFiles();
+    source.Dockerfile = source.Dockerfile.replace(
+        /@sha256:[a-f0-9]{64}(?= AS )/g,
+        ''
+    );
+    return source;
+};
 const workflows = () =>
     readdirSync(join(ROOT, '.github/workflows'))
         .filter((p) => /\.ya?ml$/.test(p))
@@ -104,7 +115,7 @@ function nextBunTarget(base) {
 
 test('runtime: sources, toutes les assertions, Oracle et workflow réels conformes', () => {
     assert.deepEqual(repositoryRuntimeErrors(ROOT), []);
-    assert.deepEqual(sourceErrors(files()), []);
+    assert.deepEqual(sourceErrors(actualFiles()), []);
     for (const path of [
         'tools/check-ci-wiring.mjs',
         'tools/check-workflow-privileges.mjs',
@@ -191,11 +202,12 @@ test('runtime: assertions Docker actives, neutralisation refusée puis restaurat
             join(root, '.github/workflows', file),
             readFileSync(join(ROOT, '.github/workflows', file))
         );
-    const original = files();
+    const original = actualFiles();
     for (const path of SOURCE_PATHS)
         writeFileSync(join(root, path), original[path]);
     assert.deepEqual(repositoryRuntimeErrors(root), []);
     for (const mutate of [
+        (s) => s.replace(/@sha256:[a-f0-9]{64}(?= AS runtime)/, ''),
         (s) =>
             s.replace(
                 'RUN test "$(node --version)"',

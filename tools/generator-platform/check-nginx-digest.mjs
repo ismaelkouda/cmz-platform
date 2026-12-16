@@ -36,7 +36,6 @@
 // le suivi distingue 1 de 2 : un job qui échoue sort `failure` dans les deux
 // cas. Une sortie absente (le script n'a pas pu s'exécuter) n'est jamais lue
 // comme « à jour ».
-import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -49,19 +48,14 @@ import {
     readNginxHarnessDockerfile,
 } from './check-nginx-image.mjs';
 
-export const DIGEST_TIMEOUT_MS = 60_000;
+import {
+    DIGEST_TIMEOUT_MS,
+    resolveOfficialImageDigest,
+} from '../official-image-digest.mjs';
 const HOUR_MS = 60 * 60 * 1000;
 const API_PAGE = 100;
 const API_MAX_PAGES = 5;
 const HARNESS_PREFIX = `${NGINX_RELAY_DIRECTORY.slice(1)}/`;
-
-function defaultRun(args) {
-    return spawnSync('docker', args, {
-        encoding: 'utf8',
-        timeout: DIGEST_TIMEOUT_MS,
-        env: { PATH: process.env.PATH, HOME: process.env.HOME },
-    });
-}
 
 // Date de dernière publication du tag, `tag_last_pushed` de Docker Hub : celle
 // que lit Dependabot (docker/lib/dependabot/docker/update_checker.rb:536
@@ -128,7 +122,7 @@ export async function defaultHarnessPullRequestOpen(env = process.env) {
 // la comparaison.
 export async function checkNginxDigest(
     dockerfile,
-    run = defaultRun,
+    run,
     {
         lastPushed = defaultLastPushed,
         harnessPullRequestOpen = defaultHarnessPullRequestOpen,
@@ -146,21 +140,9 @@ export async function checkNginxDigest(
         code: 2,
         message: `CMZ_NGINX_DIGEST_UNVERIFIABLE ${image} : vérification impossible`,
     };
-    let result;
-    try {
-        result = run(['buildx', 'imagetools', 'inspect', image]);
-    } catch {
-        return unverifiable;
-    }
-    if (!result || result.error || result.signal || result.status !== 0)
-        return unverifiable;
-    const digests = [
-        ...String(result.stdout ?? '').matchAll(
-            /^Digest:\s+(sha256:[a-f0-9]{64})\s*$/gm
-        ),
-    ].map((found) => found[1]);
-    if (digests.length !== 1) return unverifiable;
-    if (digests[0] === pinned.digest)
+    const digest = resolveOfficialImageDigest(image, run);
+    if (!digest) return unverifiable;
+    if (digest === pinned.digest)
         return { code: 0, message: `CMZ_NGINX_DIGEST_OK ${image}` };
     let pushed;
     try {
