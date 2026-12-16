@@ -92,6 +92,7 @@ test('positif : tous les vrais workflows passent, dont la relance et l’alignem
 
 test('G1 : REVIEWED_EVENTS reste fermé, sans workflow_run', () => {
     assert.deepEqual(REVIEWED_EVENTS, [
+        'merge_group',
         'pull_request',
         'push',
         'schedule',
@@ -425,7 +426,7 @@ test('F1 : pull_request_target ajouté', () => {
             w.on.pull_request_target = null;
         }),
         [
-            `${FILE} : événement \`pull_request_target\` non relu ; ce garde ne vaut que pour pull_request, push, schedule, workflow_dispatch.`,
+            `${FILE} : événement \`pull_request_target\` non relu ; ce garde ne vaut que pour merge_group, pull_request, push, schedule, workflow_dispatch.`,
             `${FILE} : écritures relues pour les événements workflow_run ; le workflow se déclenche sur pull_request_target, workflow_run.`,
             contract('on.pull_request_target'),
         ]
@@ -770,7 +771,7 @@ test('F19 : le bon contenu sous un autre nom, et l’original disparu', () => {
     const reported = ofText(REAL, other);
     assert.ok(
         reported.includes(
-            `${other} : événement \`workflow_run\` non relu ; ce garde ne vaut que pour pull_request, push, schedule, workflow_dispatch.`
+            `${other} : événement \`workflow_run\` non relu ; ce garde ne vaut que pour merge_group, pull_request, push, schedule, workflow_dispatch.`
         ),
         reported.join(' | ')
     );

@@ -31,12 +31,12 @@ import {
     runtimeWorkflowErrors,
     runtimeAssertion,
     alignmentWorkflow,
-    ciActionVersions,
+    alignmentActionVersions,
     productionImageSteps,
 } from './runtime-version-workflow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const { versions: ACTION_VERSIONS } = ciActionVersions(
+const { versions: ACTION_VERSIONS } = alignmentActionVersions(
     parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')),
     'de l’alignement'
 );
@@ -286,6 +286,12 @@ test('runtime: chaque paire source/CI/Docker refuse un pin et une assertion neut
     for (const change of [
         (w) => {
             w.on.pull_request.paths = ['Dockerfile'];
+        },
+        (w) => {
+            delete w.on.merge_group;
+        },
+        (w) => {
+            w.on.merge_group.branches = ['release'];
         },
         (w) => {
             w.jobs.oracle.if = false;

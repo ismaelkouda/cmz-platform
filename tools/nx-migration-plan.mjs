@@ -25,7 +25,7 @@ import {
     parseMigrationEnd,
 } from './nx-migration-outcome.mjs';
 import semver from 'semver';
-import { nxActionVersions } from './runtime-version-workflow.mjs';
+import { readCiActionVersions } from './ci-action-versions.mjs';
 
 export { migrationOutcome, parseMigrationEnd };
 
@@ -208,7 +208,8 @@ export function delegatedIgnorePolicy(config, pkg, workflow) {
 
 export function nxWorkflowErrors(workflow) {
     workflow ??= {};
-    const errors = nxQualificationErrors(workflow);
+    const { versions, errors } = readCiActionVersions('de la migration Nx');
+    errors.push(...nxQualificationErrors(workflow));
     if (
         /Co-Authored-By:|Préparé par Codex/i.test(JSON.stringify(workflow.jobs))
     ) {
@@ -240,8 +241,8 @@ export function nxWorkflowErrors(workflow) {
         ownPaths.some((p) => !paths.includes(p))
     )
         errors.push('bootstrap limité aux fichiers propres du workflow');
-    const { versions, errors: actionErrors } = nxActionVersions();
-    errors.push(...actionErrors);
+    // Le job hermétique suit une liste EXACTE, et `plan` ne peut
+    // atteindre ni une PR ni la qualification : condition égale à PLAN_CONDITION.
     if (
         !isDeepStrictEqual(workflow.jobs?.fixtures, fixturesJob(versions)) ||
         workflow.jobs?.plan?.if !== PLAN_CONDITION

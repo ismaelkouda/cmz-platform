@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { parse } from 'yaml';
-
 // DOCKER-314: contrat des étapes natives, partagé avec les gardes et leurs mutants.
 export const expr = (text) => '$' + '{{ ' + text + ' }}';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -13,10 +10,11 @@ const show = (value) => JSON.stringify(value) ?? 'rien';
 // de Dependabot, qui touche tous les workflows à la fois, reste verte.
 export const CI_WORKFLOW = 'ci.yml';
 export const VERSIONED_ACTIONS = ['actions/checkout', 'actions/setup-node'];
-const ALIGNMENT_ACTIONS = [
+export const ALIGNMENT_ACTIONS = [
     ...VERSIONED_ACTIONS,
-    'oven-sh/setup-bun',
     'actions/upload-artifact',
+    'actions/download-artifact',
+    'oven-sh/setup-bun',
 ];
 
 // `{ 'actions/checkout': 'actions/checkout@<sha40>', … }`, ou une erreur par action
@@ -35,7 +33,8 @@ export function ciActionVersions(ci, consumer, actions = VERSIONED_ACTIONS) {
                     step.uses.startsWith(`${action}@`)
                 )
                     found.add(step.uses);
-        if (found.size === 1) versions[action] = [...found][0];
+        if (found.size === 1 && !found.has(`${action}@`))
+            versions[action] = [...found][0];
         else
             errors.push(
                 `${CI_WORKFLOW} : une seule version de ${action} attendue (source des versions ${consumer}), trouvé ${show([...found].sort())}`
@@ -44,47 +43,8 @@ export function ciActionVersions(ci, consumer, actions = VERSIONED_ACTIONS) {
     return { versions, errors };
 }
 
-function workflowActionVersions(file, consumer, actions) {
-    const workflow = parse(
-        readFileSync(
-            new URL('../.github/workflows/' + file, import.meta.url),
-            'utf8'
-        )
-    );
-    const result = ciActionVersions(workflow, consumer, actions);
-    return {
-        ...result,
-        errors: result.errors.map((message) => message.replace(/^[^:]+/, file)),
-    };
-}
-
-function downloadArtifactVersion(consumer) {
-    return workflowActionVersions('security-overrides-repair.yml', consumer, [
-        'actions/download-artifact',
-    ]);
-}
-
-export function alignmentActionVersions(ci) {
-    const consumer = 'du workflow d’alignement';
-    const local = ciActionVersions(ci, consumer, ALIGNMENT_ACTIONS);
-    const download = downloadArtifactVersion(consumer);
-    return {
-        versions: { ...local.versions, ...download.versions },
-        errors: [...local.errors, ...download.errors],
-    };
-}
-
-export function nxActionVersions() {
-    const consumer = 'du workflow Nx';
-    const ci = workflowActionVersions(CI_WORKFLOW, consumer, [
-        ...VERSIONED_ACTIONS,
-        'oven-sh/setup-bun',
-    ]);
-    const download = downloadArtifactVersion(consumer);
-    return {
-        versions: { ...ci.versions, ...download.versions },
-        errors: [...ci.errors, ...download.errors],
-    };
+export function alignmentActionVersions(ci, consumer) {
+    return ciActionVersions(ci, consumer, ALIGNMENT_ACTIONS);
 }
 
 export function runtimeAssertion(
@@ -504,10 +464,12 @@ export function runtimeWorkflowErrors(entries) {
             }
         }
     }
-    const { versions: alignmentVersions, errors: actionErrors } =
-        alignmentActionVersions(ci);
+    const { versions, errors: actionErrors } = alignmentActionVersions(
+        ci,
+        'du workflow d’alignement'
+    );
     errors.push(...actionErrors);
-    if (!same(align, alignmentWorkflow(alignmentVersions)))
+    if (!same(align, alignmentWorkflow(versions)))
         errors.push(
             'runtime-version-alignment.yml: contrat main/readonly/write/artefact modifié'
         );
@@ -515,6 +477,7 @@ export function runtimeWorkflowErrors(entries) {
         !same(ci?.on, {
             push: { branches: ['main'] },
             pull_request: { branches: ['main'] },
+            merge_group: { types: ['checks_requested'], branches: ['main'] },
             workflow_dispatch: null,
         })
     )
@@ -543,7 +506,7 @@ export function runtimeWorkflowErrors(entries) {
         ].includes(s.id)
     );
     if (
-        !same(bundles, bundleProductionSteps(alignmentVersions)) ||
+        !same(bundles, bundleProductionSteps(versions)) ||
         bundles.some(
             (s, i) => steps.indexOf(s) !== steps.indexOf(bundles[0]) + i
         )

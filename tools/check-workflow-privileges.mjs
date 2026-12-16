@@ -60,14 +60,15 @@ import { fileURLToPath } from 'node:url';
 
 import { parseAllDocuments, parse as parseYaml } from 'yaml';
 import { workflowAuditViolations } from './audit-exceptions.mjs';
+import { workflowActionVersionContentErrors } from './ci-action-versions.mjs';
 import {
     exactContractErrors,
     rerunWorkflowErrors,
 } from './macos-runner-rerun-workflow.mjs';
 import {
     alignmentWorkflow,
-    alignmentActionVersions,
     CI_WORKFLOW,
+    alignmentActionVersions,
 } from './runtime-version-workflow.mjs';
 
 import { NGINX_FRESHNESS_WORKFLOW } from './nginx-relay-constants.mjs';
@@ -76,6 +77,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TRUSTED_REF = "github.ref == 'refs/heads/main'";
 
 export const REVIEWED_EVENTS = [
+    // La ref du groupe gh-readonly-queue est distincte de main.
+    'merge_group',
     'pull_request',
     'push',
     'schedule',
@@ -87,7 +90,10 @@ export const REVIEWED_EVENTS = [
 export const WORKFLOW_RUN_CONTRACTS = {
     'macos-runner-rerun.yml': rerunWorkflowErrors,
     'runtime-version-alignment.yml': (file, workflow, ci) => {
-        const { versions, errors } = alignmentActionVersions(ci);
+        const { versions, errors } = alignmentActionVersions(
+            ci,
+            'du workflow d’alignement'
+        );
         if (errors.length) return errors.map((error) => `${file} : ${error}`);
         return exactContractErrors(
             file,
@@ -616,6 +622,7 @@ async function main() {
     const violations = [
         ...checkWorkflows(workflows),
         ...workflowActionPinErrors(workflows),
+        ...workflowActionVersionContentErrors(workflows),
         ...nginxFollowupContentErrors(workflows),
     ];
     // Le contrôle de runtime relit les YAML et suppose qu'ils sont valides.

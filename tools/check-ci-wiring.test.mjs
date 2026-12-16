@@ -1,3 +1,4 @@
+import { readCiActionVersions } from './ci-action-versions.mjs';
 import './runtime-version-policy.test.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -382,11 +383,7 @@ test('bloque la dérive bundle après un build frais, projection sans écriture 
         actual = steps.filter((step) => ids.includes(step.id));
     assert.deepEqual(
         actual,
-        bundleProductionSteps({
-            'actions/upload-artifact': steps.find((step) =>
-                step.uses?.startsWith('actions/upload-artifact@')
-            )?.uses,
-        })
+        bundleProductionSteps(readCiActionVersions('du bundle').versions)
     );
     const start = steps.indexOf(actual[0]);
     assert.deepEqual(steps.slice(start, start + 4), actual);

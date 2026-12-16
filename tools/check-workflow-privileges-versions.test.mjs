@@ -61,7 +61,9 @@ test('B309 : privilèges et étapes réellement fermés, aucun checkout candidat
             'utf8'
         )
     );
-    const alignment = alignmentWorkflow(alignmentActionVersions(ci).versions);
+    const alignment = alignmentWorkflow(
+        alignmentActionVersions(ci, 'de l’alignement').versions
+    );
     const errors = (value) =>
         runtimeWorkflowErrors([
             { file: 'runtime-version-alignment.yml', workflow: value },
