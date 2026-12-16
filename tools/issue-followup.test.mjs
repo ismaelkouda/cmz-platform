@@ -16,14 +16,17 @@ import {
     planIssueFollowup,
     syncIssueFollowup,
 } from './issue-followup.mjs';
+import {
+    API,
+    ENV,
+    fakeFetch,
+    LABEL,
+    LIST,
+    TOKEN,
+} from './issue-followup-token.test.mjs';
 
-const LABEL = 'suivi:essai';
 const TITLE = 'Titre voulu';
 const BODY = 'Corps voulu\n';
-// Faux jeton : chaîne unique sans aucun format de secret (gitleaks).
-const TOKEN = 'faux_jeton_de_test_issue_followup';
-const ENV = { GH_TOKEN: TOKEN, GITHUB_REPOSITORY: 'proprio/depot' };
-const API = 'https://api.github.com/repos/proprio/depot';
 
 const issue = (number, state = 'open', extra = {}) => ({
     number,
@@ -221,24 +224,6 @@ test('description des actions pour le journal', () => {
     );
 });
 
-// Faux `fetch` : enregistre chaque requête et rend les réponses données.
-function fakeFetch(responses) {
-    const calls = [];
-    const fetch = async (url, init) => {
-        calls.push({ url, init });
-        const next = responses.shift();
-        if (next === undefined) throw new Error('requête inattendue');
-        if (next instanceof Error) throw next;
-        return {
-            status: next.status,
-            json: async () => {
-                if (next.body instanceof Error) throw next.body;
-                return next.body;
-            },
-        };
-    };
-    return { fetch, calls };
-}
 const HEADERS = {
     Accept: 'application/vnd.github+json',
     Authorization: `Bearer ${TOKEN}`,
@@ -267,8 +252,6 @@ const seen = ({ url, init }) => {
         ...(init.body === undefined ? {} : { body: JSON.parse(init.body) }),
     };
 };
-const LIST = (page) =>
-    `${API}/issues?state=all&labels=suivi%3Aessai&creator=github-actions%5Bbot%5D&sort=created&direction=asc&per_page=100&page=${page}`;
 const client = (responses) => {
     const fake = fakeFetch(responses);
     return {
@@ -276,55 +259,6 @@ const client = (responses) => {
         client: createGithubIssuesClient({ env: ENV, fetch: fake.fetch }),
     };
 };
-
-test('client : jeton et dépôt lus dans l’environnement, refusés s’ils manquent', () => {
-    const fetch = async () => {
-        throw new Error('aucune requête attendue');
-    };
-    for (const env of [
-        {},
-        { GITHUB_REPOSITORY: 'proprio/depot' },
-        { ...ENV, GH_TOKEN: '' },
-        { ...ENV, GH_TOKEN: 'court' },
-        { ...ENV, GH_TOKEN: `${TOKEN}\n` },
-        { ...ENV, GH_TOKEN: `${TOKEN} x` },
-    ])
-        assert.throws(
-            () => createGithubIssuesClient({ env, fetch }),
-            /^Error: suivi : jeton GH_TOKEN absent ou illisible$/
-        );
-    for (const repository of [
-        undefined,
-        '',
-        'proprio',
-        'proprio/depot/x',
-        '../x/y',
-        '../x',
-        './x',
-        'proprio/..',
-        'proprio/.',
-        '-proprio/depot',
-        'proprio/dé',
-        'a b/c',
-        'proprio/depot\n',
-    ])
-        assert.throws(
-            () =>
-                createGithubIssuesClient({
-                    env: { ...ENV, GITHUB_REPOSITORY: repository },
-                    fetch,
-                }),
-            /^Error: suivi : GITHUB_REPOSITORY absent ou illisible$/
-        );
-    // Formes réelles admises.
-    for (const repository of ['proprio/depot', 'a/.github', 'a/b.c_d-e'])
-        assert.ok(
-            createGithubIssuesClient({
-                env: { ...ENV, GITHUB_REPOSITORY: repository },
-                fetch,
-            })
-        );
-});
 
 test('client : liste paginée, requêtes exactes, pagination bornée et fermée', async () => {
     const full = Array.from({ length: PAGE_SIZE }, (_, i) => issue(i + 1));
