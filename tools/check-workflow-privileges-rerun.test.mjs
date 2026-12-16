@@ -35,6 +35,7 @@ import {
     rerunWorkflowErrors,
 } from './macos-runner-rerun-workflow.mjs';
 import { CI_WORKFLOW, ciActionVersions } from './runtime-version-workflow.mjs';
+import { copyFixtureModules } from './test-support/copy-fixture-modules.mjs';
 
 // Le nom du fichier vient du module, pas d'une chaîne recopiée.
 const FILE = WORKFLOW_FILE;
@@ -351,16 +352,12 @@ test('V1 : versions lues dans ci.yml ; montée uniforme verte, isolée, tierce o
     );
 });
 
-// La vraie CLI, sur une copie du dépôt réduite à ce qu'elle lit : tous les
-// modules de tools/ (copie dérivée, aucune liste écrite à la main), les
-// workflows, package.json et .nvmrc.
-test('V2 : la vraie CLI suit ci.yml (montée uniforme verte ; isolée, tierce ou ambiguë rouges)', (t) => {
+// La vraie CLI, sur une copie des modules qu'elle importe et qu'elle lit.
+test('V2 : la vraie CLI suit ci.yml (montée uniforme verte ; isolée, tierce ou ambiguë rouges)', async (t) => {
     const root = mkdtempSync(join(tmpdir(), 'macos-rerun-versions-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
-    mkdirSync(join(root, 'tools'));
-    for (const file of readdirSync(join(ROOT, 'tools')))
-        if (file.endsWith('.mjs'))
-            copyFileSync(join(ROOT, 'tools', file), join(root, 'tools', file));
+    const entrypoint = 'tools/check-workflow-privileges.mjs';
+    await copyFixtureModules(ROOT, root, [entrypoint]);
     for (const file of ['Dockerfile', 'package.json', '.nvmrc'])
         copyFileSync(join(ROOT, file), join(root, file));
     symlinkSync(join(ROOT, 'node_modules'), join(root, 'node_modules'));
@@ -369,6 +366,11 @@ test('V2 : la vraie CLI suit ci.yml (montée uniforme verte ; isolée, tierce ou
     const files = readdirSync(WORKFLOWS);
     const write = (file, content) => writeFileSync(join(copied, file), content);
     const original = (file) => readFileSync(join(WORKFLOWS, file), 'utf8');
+    const runCli = () =>
+        spawnSync(process.execPath, [entrypoint], {
+            cwd: root,
+            encoding: 'utf8',
+        });
     for (const [label, apply, status, line] of [
         ['inchangé', null, 0],
         [
@@ -399,11 +401,7 @@ test('V2 : la vraie CLI suit ci.yml (montée uniforme verte ; isolée, tierce ou
     ]) {
         for (const file of files) write(file, original(file));
         apply?.();
-        const result = spawnSync(
-            process.execPath,
-            ['tools/check-workflow-privileges.mjs'],
-            { cwd: root, encoding: 'utf8' }
-        );
+        const result = runCli();
         assert.equal(result.status, status, `${label}\n${result.stderr}`);
         if (line)
             assert.ok(
@@ -412,6 +410,15 @@ test('V2 : la vraie CLI suit ci.yml (montée uniforme verte ; isolée, tierce ou
             );
         assert.doesNotMatch(result.stderr, /\n\s+at /, label);
     }
+    for (const file of files) write(file, original(file));
+    // Mutant : sans un import transitif, la CLI doit rester rouge.
+    rmSync(join(root, 'tools/generator-platform/check-nginx-image.mjs'));
+    const withoutImport = runCli();
+    assert.equal(withoutImport.status, 1);
+    assert.match(
+        withoutImport.stderr,
+        /ERR_MODULE_NOT_FOUND.*check-nginx-image\.mjs/
+    );
 });
 
 // ─── Formes fautives (§6.13) : chacune refusée par SA règle ─────────────────

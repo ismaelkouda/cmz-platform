@@ -44,7 +44,7 @@ test('(a) accepte le Dockerfile réel, seule source, et un témoin conforme', ()
     assert.deepEqual(
         nginxImageStructureErrors(harness(), [
             { path: NGINX_HARNESS_DOCKERFILE, text: harness() },
-            { path: 'Dockerfile', text: 'FROM nginx:1.31-alpine AS runtime' },
+            { path: 'Dockerfile', text: `FROM ${pin()} AS runtime` },
             { path: 'docs/a.md', text: 'FROM nginx:<tag>@sha256:<empreinte>' },
             { path: 'tools/b.mjs', text: `nginx:1.31-alpine sha256:${HEX}` },
         ]),
@@ -68,7 +68,18 @@ test('(a) refuse tout autre épinglage de nginx, dans le harnais ou ailleurs', (
         ['a.yml', `x\n  image: ${pin()}`, /^a\.yml:2 : épinglage/],
         ['b.json', `"docker.io/library/nginx@sha256:${HEX}"`, /^b\.json:1/],
         ['c.mjs', `'${pin('1.31-alpine', HEX.toUpperCase())}'`, /^c\.mjs:1/],
-        ['Dockerfile', `FROM ${pin()} AS runtime`, /^Dockerfile:1 : épinglage/],
+        ['Dockerfile', `FROM ${pin()} AS autre`, /^Dockerfile:1 : épinglage/],
+        [
+            'Dockerfile',
+            `FROM ${pin()} AS runtime\nFROM ${pin()} AS runtime`,
+            /^Dockerfile:2 : épinglage/,
+        ],
+        ['Dockerfile', `# ${pin()} AS runtime`, /^Dockerfile:1 : épinglage/],
+        [
+            'deploy/Dockerfile',
+            `FROM ${pin()} AS runtime`,
+            /^deploy\/Dockerfile:1 : épinglage/,
+        ],
         ...[
             ['secondary/Dockerfile', 'FROM nginx:1.31-alpine'],
             ['Dockerfile.dev', 'FROM --platform=x nginx'],

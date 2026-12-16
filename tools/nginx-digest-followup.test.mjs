@@ -640,13 +640,14 @@ test('rejeu des six changements d’empreinte : en attente puis à jour, sans is
     const republished = Date.UTC(2026, 10, 25, 13, 50);
     const at = (day, hour, minute) => Date.UTC(2026, 10, day, hour, minute);
     assert.match(full('7fc0fb4'), /^sha256:[a-f0-9]{64}$/);
+    const image = 'nginx:1.31-alpine';
     const control = (pinned, published, now) =>
         checkNginxDigest(
-            `FROM nginx:1.31-alpine@${full(pinned)}\n`,
+            `FROM ${image}@${full(pinned)}\n`,
             () => ({
                 status: 0,
                 signal: null,
-                stdout: `Digest:    ${full(published)}\n`,
+                stdout: `Name: docker.io/library/${image}\nDigest:    ${full(published)}\n`,
                 stderr: '',
             }),
             {
