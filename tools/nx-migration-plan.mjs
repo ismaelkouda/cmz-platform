@@ -20,11 +20,12 @@ import { nxQualificationErrors } from './nx-migration-qualification-guard.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-    FIXTURES_JOB,
+    fixturesJob,
     migrationOutcome,
     parseMigrationEnd,
 } from './nx-migration-outcome.mjs';
 import semver from 'semver';
+import { readCiActionVersions } from './ci-action-versions.mjs';
 
 export { migrationOutcome, parseMigrationEnd };
 
@@ -207,7 +208,8 @@ export function delegatedIgnorePolicy(config, pkg, workflow) {
 
 export function nxWorkflowErrors(workflow) {
     workflow ??= {};
-    const errors = nxQualificationErrors(workflow);
+    const { versions, errors } = readCiActionVersions('de la migration Nx');
+    errors.push(...nxQualificationErrors(workflow));
     if (
         /Co-Authored-By:|Préparé par Codex/i.test(JSON.stringify(workflow.jobs))
     ) {
@@ -239,10 +241,10 @@ export function nxWorkflowErrors(workflow) {
         ownPaths.some((p) => !paths.includes(p))
     )
         errors.push('bootstrap limité aux fichiers propres du workflow');
-    // Le job hermétique est une liste EXACTE (FIXTURES_JOB), et `plan` ne peut
+    // Le job hermétique suit une liste EXACTE, et `plan` ne peut
     // atteindre ni une PR ni la qualification : condition égale à PLAN_CONDITION.
     if (
-        !isDeepStrictEqual(workflow.jobs?.fixtures, FIXTURES_JOB) ||
+        !isDeepStrictEqual(workflow.jobs?.fixtures, fixturesJob(versions)) ||
         workflow.jobs?.plan?.if !== PLAN_CONDITION
     )
         errors.push(
@@ -358,9 +360,10 @@ export function nxWorkflowErrors(workflow) {
             );
         if (
             step.uses &&
-            !['actions/checkout@v7', 'actions/download-artifact@v7'].includes(
-                step.uses
-            )
+            ![
+                versions['actions/checkout'],
+                versions['actions/download-artifact'],
+            ].includes(step.uses)
         )
             errors.push('action non relue dans la publication');
     }

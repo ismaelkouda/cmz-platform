@@ -590,13 +590,13 @@ test('la vraie collecte YAML conserve deux restes, les octets des prompts et les
     git('init', '-b', 'main');
     git('config', 'user.name', 'test');
     git('config', 'user.email', 'test@example.invalid');
-    // Le helper est celui du dépôt ; les migrations/prompts restent les nouvelles pièces.
     mkdirSync(join(candidate, 'tools'), { recursive: true });
     for (const file of [
         'nx-migration-plan.mjs',
         'nx-migration-outcome.mjs',
         'nx-migration-qualification-guard.mjs',
         'check-workflow-privileges.mjs',
+        'ci-action-versions.mjs',
         'nginx-relay-constants.mjs',
         'macos-runner-rerun-workflow.mjs',
         'macos-runner-rerun.mjs',

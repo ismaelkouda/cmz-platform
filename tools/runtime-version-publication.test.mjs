@@ -23,11 +23,11 @@ import {
 import { parse } from 'yaml';
 import {
     alignmentWorkflow,
-    ciActionVersions,
+    alignmentActionVersions,
 } from './runtime-version-workflow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const { versions: ACTION_VERSIONS } = ciActionVersions(
+const { versions: ACTION_VERSIONS } = alignmentActionVersions(
     parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')),
     'de l’alignement'
 );
@@ -148,6 +148,7 @@ function gitFixture(t, runtime = 'bun', side = 'image') {
     git('checkout', 'main');
     mkdirSync(join(trusted, 'tools'));
     for (const name of [
+        'ci-action-versions.mjs',
         'runtime-version-policy.mjs',
         'runtime-version-workflow.mjs',
     ])

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { parse as parseYaml } from 'yaml';
 
+import { ciActionVersions } from './ci-action-versions.mjs';
 import { classifyLibraryCiImpact } from './library-ci-impact.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -69,14 +70,14 @@ function localModuleClosure(entrypoints) {
     return [...visited].sort();
 }
 
-function assertConditionalDeepJob(job, output, command) {
+function assertConditionalDeepJob(job, output, command, versions) {
     const expected =
         output === 'isolation' ? ISOLATION_CONDITION : INTEGRATION_CONDITION;
     assert.equal(job.if, undefined, 'le job requis ne doit jamais être sauté');
 
     const checkout = step(
         job,
-        (candidate) => candidate.uses === 'actions/checkout@v7',
+        (candidate) => candidate.uses === versions['actions/checkout'],
         'checkout absent'
     );
     assert.equal(checkout.if, undefined, 'checkout devenu conditionnel');
@@ -88,7 +89,7 @@ function assertConditionalDeepJob(job, output, command) {
 
     const node = step(
         job,
-        (candidate) => candidate.uses === 'actions/setup-node@v7',
+        (candidate) => candidate.uses === versions['actions/setup-node'],
         'setup-node absent'
     );
     assert.equal(node.if, undefined, 'setup-node devenu conditionnel');
@@ -117,7 +118,7 @@ function assertConditionalDeepJob(job, output, command) {
 
     for (const candidate of job.steps.filter(
         (item) =>
-            item.uses === 'oven-sh/setup-bun@v2' ||
+            item.uses === versions['oven-sh/setup-bun'] ||
             item.run?.includes('bun install --frozen-lockfile')
     )) {
         assert.equal(
@@ -168,6 +169,11 @@ describe('politique CI bibliothèque proportionnelle', () => {
 
     it('conserve les trois contextes requis tout en bornant les preuves profondes', () => {
         const ci = workflow('ci.yml');
+        const { versions, errors } = ciActionVersions(
+            ci,
+            'des preuves bibliothèque'
+        );
+        assert.deepEqual(errors, []);
         const isolation = ci.jobs['library-candidate-isolation'];
         const integration = ci.jobs['library-end-to-end'];
 
@@ -187,12 +193,14 @@ describe('politique CI bibliothèque proportionnelle', () => {
         assertConditionalDeepJob(
             isolation,
             'isolation',
-            'bun run check:library-candidate-isolation'
+            'bun run check:library-candidate-isolation',
+            versions
         );
         assertConditionalDeepJob(
             integration,
             'integration',
-            'bun run check:library-setup-integration'
+            'bun run check:library-setup-integration',
+            versions
         );
 
         const contexts = requiredContexts();
@@ -209,6 +217,11 @@ describe('politique CI bibliothèque proportionnelle', () => {
     });
 
     it('garde une passe nightly profonde, manuelle et non conditionnelle', () => {
+        const { versions, errors } = ciActionVersions(
+            workflow('ci.yml'),
+            'de la passe nightly'
+        );
+        assert.deepEqual(errors, []);
         const nightly = workflow('nightly-integration.yml');
         const triggers = nightly.on ?? nightly.true;
         assert.ok(triggers.schedule, 'schedule nightly absent');
@@ -228,6 +241,13 @@ describe('politique CI bibliothèque proportionnelle', () => {
             [isolation, 'bun run check:library-candidate-isolation'],
             [integration, 'bun run check:library-setup-integration'],
         ]) {
+            for (const action of ['actions/checkout', 'actions/setup-node']) {
+                step(
+                    job,
+                    (candidate) => candidate.uses === versions[action],
+                    `version nightly attendue : ${versions[action]}`
+                );
+            }
             const deep = step(
                 job,
                 (candidate) => candidate.run?.includes(command),

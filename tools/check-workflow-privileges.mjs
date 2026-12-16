@@ -60,6 +60,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parseAllDocuments, parse as parseYaml } from 'yaml';
 import { workflowAuditViolations } from './audit-exceptions.mjs';
+import { workflowActionVersionContentErrors } from './ci-action-versions.mjs';
 import {
     exactContractErrors,
     rerunWorkflowErrors,
@@ -67,7 +68,7 @@ import {
 import {
     alignmentWorkflow,
     CI_WORKFLOW,
-    ciActionVersions,
+    alignmentActionVersions,
 } from './runtime-version-workflow.mjs';
 
 import { NGINX_FRESHNESS_WORKFLOW } from './nginx-relay-constants.mjs';
@@ -89,7 +90,7 @@ export const REVIEWED_EVENTS = [
 export const WORKFLOW_RUN_CONTRACTS = {
     'macos-runner-rerun.yml': rerunWorkflowErrors,
     'runtime-version-alignment.yml': (file, workflow, ci) => {
-        const { versions, errors } = ciActionVersions(
+        const { versions, errors } = alignmentActionVersions(
             ci,
             'du workflow d’alignement'
         );
@@ -584,6 +585,7 @@ async function main() {
     const workflows = loadWorkflows();
     const violations = [
         ...checkWorkflows(workflows),
+        ...workflowActionVersionContentErrors(workflows),
         ...nginxFollowupContentErrors(workflows),
     ];
     // Le contrôle de runtime relit les YAML et suppose qu'ils sont valides.

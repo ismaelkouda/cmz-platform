@@ -8,7 +8,7 @@ import {
 } from './check-workflow-privileges.mjs';
 import {
     alignmentWorkflow,
-    ciActionVersions,
+    alignmentActionVersions,
     runtimeWorkflowErrors,
 } from './runtime-version-workflow.mjs';
 
@@ -62,7 +62,7 @@ test('B309 : privilèges et étapes réellement fermés, aucun checkout candidat
         )
     );
     const alignment = alignmentWorkflow(
-        ciActionVersions(ci, 'de l’alignement').versions
+        alignmentActionVersions(ci, 'de l’alignement').versions
     );
     const errors = (value) =>
         runtimeWorkflowErrors([

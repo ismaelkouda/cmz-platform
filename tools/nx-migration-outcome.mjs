@@ -189,39 +189,44 @@ export function migrationOutcome(raw, exitCode, plan) {
 
 // Contenu EXACT du job hermétique : une liste fermée d'étapes, jamais une liste
 // noire (aucun `plan`, `nx migrate`, `uses` local, `if` ou `continue-on-error` ajouté).
-export const FIXTURES_JOB = {
-    if: "github.event_name == 'pull_request'",
-    name: 'Grammaire de fin Nx sur journaux réels (PR hermétique)',
-    'runs-on': 'ubuntu-24.04',
-    'timeout-minutes': 15,
-    steps: [
-        {
-            uses: 'actions/checkout@v7',
-            with: {
-                ref: '${{ github.event.pull_request.head.sha }}',
-                'persist-credentials': false,
+export function fixturesJob(versions) {
+    return {
+        if: "github.event_name == 'pull_request'",
+        name: 'Grammaire de fin Nx sur journaux réels (PR hermétique)',
+        'runs-on': 'ubuntu-24.04',
+        'timeout-minutes': 15,
+        steps: [
+            {
+                uses: versions['actions/checkout'],
+                with: {
+                    ref: '${{ github.event.pull_request.head.sha }}',
+                    'persist-credentials': false,
+                },
             },
-        },
-        {
-            uses: 'actions/setup-node@v7',
-            with: { 'node-version-file': '.nvmrc' },
-        },
-        runtimeAssertion('node'),
-        {
-            uses: 'oven-sh/setup-bun@v2',
-            with: { 'bun-version-file': 'package.json' },
-        },
-        {
-            ...runtimeAssertion('bun'),
-            // Même forme que les jobs de calcul : le runtime Node est aussi vérifié.
-            run:
-                runtimeAssertion('node').run +
-                runtimeAssertion('bun').run.replace('set -euo pipefail\n', ''),
-        },
-        { run: 'bun install --frozen-lockfile --ignore-scripts' },
-        {
-            name: 'Fixtures réelles, formes fautives et gardes du workflow',
-            run: 'node --test tools/nx-migration-plan.test.mjs tools/nx-migration-outcome.test.mjs tools/nx-migration-followup.test.mjs',
-        },
-    ],
-};
+            {
+                uses: versions['actions/setup-node'],
+                with: { 'node-version-file': '.nvmrc' },
+            },
+            runtimeAssertion('node'),
+            {
+                uses: versions['oven-sh/setup-bun'],
+                with: { 'bun-version-file': 'package.json' },
+            },
+            {
+                ...runtimeAssertion('bun'),
+                // Même forme que les jobs de calcul : le runtime Node est aussi vérifié.
+                run:
+                    runtimeAssertion('node').run +
+                    runtimeAssertion('bun').run.replace(
+                        'set -euo pipefail\n',
+                        ''
+                    ),
+            },
+            { run: 'bun install --frozen-lockfile --ignore-scripts' },
+            {
+                name: 'Fixtures réelles, formes fautives et gardes du workflow',
+                run: 'node --test tools/nx-migration-plan.test.mjs tools/nx-migration-outcome.test.mjs tools/nx-migration-followup.test.mjs',
+            },
+        ],
+    };
+}
