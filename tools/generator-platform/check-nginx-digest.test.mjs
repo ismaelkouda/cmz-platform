@@ -392,6 +392,7 @@ test('CLI : rc 0 (à jour), 1 (périmé), 2 (illisible), 0 et code=3 (en attente
         'tools/generator-platform/check-nginx-digest.mjs',
         'tools/generator-platform/check-nginx-image.mjs',
         'tools/nginx-relay-constants.mjs',
+        'tools/official-image-digest.mjs',
         'tools/generator-platform/nginx-harness/Dockerfile',
     ])
         copy(path);
@@ -401,7 +402,7 @@ test('CLI : rc 0 (à jour), 1 (périmé), 2 (illisible), 0 et code=3 (en attente
     const docker = join(bin, 'docker');
     writeFileSync(
         docker,
-        `#!${process.execPath}\nconst fs = require('node:fs');\nconst here = ${JSON.stringify(bin)};\nconsole.log('Digest:    ' + fs.readFileSync(here + '/digest', 'utf8'));\nprocess.exit(Number(fs.readFileSync(here + '/rc', 'utf8')));\n`
+        `#!${process.execPath}\nconst fs = require('node:fs');\nconst here = ${JSON.stringify(bin)};\nconsole.log('Name: docker.io/library/nginx:' + ${JSON.stringify(pinned.tag)});\nconsole.log('Digest:    ' + fs.readFileSync(here + '/digest', 'utf8'));\nprocess.exit(Number(fs.readFileSync(here + '/rc', 'utf8')));\n`
     );
     chmodSync(docker, 0o755);
     const stub = join(root, 'fetch-stub.mjs');

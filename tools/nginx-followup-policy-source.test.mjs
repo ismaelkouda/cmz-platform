@@ -207,7 +207,7 @@ test('nginx : versions des actions lues dans ci.yml, montée Dependabot verte', 
 test('nginx : la CLI check-workflow-privileges branche la garde, sans exception', (t) => {
     const root = mkdtempSync(join(tmpdir(), 'nginx-followup-cli-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
-    mkdirSync(join(root, 'tools'));
+    mkdirSync(join(root, 'tools/generator-platform'), { recursive: true });
     mkdirSync(join(root, '.github/workflows'), { recursive: true });
     for (const file of [
         'check-workflow-privileges.mjs',
@@ -219,6 +219,8 @@ test('nginx : la CLI check-workflow-privileges branche la garde, sans exception'
         'audit-exceptions.mjs',
         'runtime-version-workflow.mjs',
         'runtime-version-policy.mjs',
+        'official-image-digest.mjs',
+        'generator-platform/check-nginx-image.mjs',
     ])
         copyFileSync(join(ROOT, 'tools', file), join(root, 'tools', file));
     const files = readdirSync(join(ROOT, '.github/workflows'));

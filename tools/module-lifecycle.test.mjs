@@ -17,12 +17,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 
-import ts from 'typescript';
-
 import {
     compositionSha256,
     loadCompositionRegistry,
 } from './generator-platform/core/composition-registry.mjs';
+import { copyFixtureModules } from './test-support/copy-fixture-modules.mjs';
 
 const REPOSITORY = fileURLToPath(new URL('..', import.meta.url));
 const MODULE = 'lifecycle-proof';
@@ -62,7 +61,7 @@ async function copyLifecycleTools(root) {
     // Les CLI lancées en sous-processus servent de points d’entrée. Les autres
     // modules suivent les imports relatifs, y compris hors des dossiers copiés.
     const registry = loadCompositionRegistry(REPOSITORY);
-    const modules = new Set([
+    const entrypoints = [
         'tools/create-module.mjs',
         'tools/retire-module.mjs',
         'tools/check-no-orphan-references.mjs',
@@ -70,29 +69,8 @@ async function copyLifecycleTools(root) {
         ...Object.values(registry.byKind).map(
             ({ generatorScript }) => generatorScript
         ),
-    ]);
-    for (const module of modules) {
-        const source = join(REPOSITORY, module);
-        const { importedFiles } = ts.preProcessFile(
-            await readFile(source, 'utf8'),
-            true,
-            true
-        );
-        for (const { fileName } of importedFiles) {
-            if (fileName.startsWith('./') || fileName.startsWith('../')) {
-                modules.add(join(dirname(module), fileName));
-            }
-        }
-        if (
-            !toolDirectories.some((directory) =>
-                module.startsWith(`${directory}/`)
-            )
-        ) {
-            const target = join(root, module);
-            await mkdir(dirname(target), { recursive: true });
-            await copyFile(source, target);
-        }
-    }
+    ];
+    await copyFixtureModules(REPOSITORY, root, entrypoints, toolDirectories);
 }
 
 async function createWorkspace(

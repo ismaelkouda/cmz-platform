@@ -19,62 +19,28 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PROBE_REL = 'libs/monitoring/domain/src/lib/__boundary-negative.probe.ts';
 const PROBE_ABS = join(ROOT, PROBE_REL);
 
-/**
- * Invoque ESLint sur la sonde en essayant plusieurs binaires — jamais un
- * seul chemin en dur. Trouvé en pratique (audit M-2026-08-03, même défaut
- * déjà corrigé dans `check-project-targets.mjs`, M-3) : `bunx` n'est pas
- * garanti sur le `PATH` de tous les environnements d'exécution
- * (`spawnSync bunx ENOENT`) — sans repli, ce script échouait avant même
- * d'avoir donné à ESLint la chance de rejeter la sonde, masquant le vrai
- * résultat du test négatif derrière une erreur d'environnement.
- *
- * Distinct de `tryInvokeNx` (`check-project-targets.mjs`) : ici, un ESLint
- * qui **échoue avec un exit non-zéro** est le résultat **attendu** (la
- * frontière a rejeté l'import interdit) — seule une erreur `ENOENT` (le
- * binaire lui-même est introuvable) doit déclencher l'essai suivant.
- */
 function runEslintOnProbe() {
-    const candidates = [
-        ['bunx', ['eslint', PROBE_REL, '--max-warnings=0']],
-        [
-            join(ROOT, 'node_modules', '.bin', 'eslint'),
-            [PROBE_REL, '--max-warnings=0'],
-        ],
-        ['npx', ['eslint', PROBE_REL, '--max-warnings=0']],
-    ];
-    let lastEnoent;
-    for (const [cmd, args] of candidates) {
-        try {
-            const out = execFileSync(cmd, args, {
-                cwd: ROOT,
-                encoding: 'utf8',
-                stdio: ['ignore', 'pipe', 'pipe'],
-            });
-            return { exitCode: 0, output: out };
-        } catch (err) {
-            if (err.code === 'ENOENT') {
-                lastEnoent = err;
-                continue; // binaire introuvable — essayer le candidat suivant
-            }
-            // ESLint a réellement tourné et a échoué — c'est le résultat.
-            return {
-                exitCode: typeof err.status === 'number' ? err.status : 1,
-                output:
-                    String(err.stdout || '') +
-                    String(err.stderr || '') +
-                    String(err.message || ''),
-            };
-        }
+    const eslint = join(ROOT, 'node_modules', '.bin', 'eslint');
+    try {
+        const output = execFileSync(eslint, [PROBE_REL, '--max-warnings=0'], {
+            cwd: ROOT,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        return { exitCode: 0, output };
+    } catch (err) {
+        if (err.status !== 1) throw err;
+        return {
+            exitCode: err.status,
+            output: String(err.stdout ?? '') + String(err.stderr ?? ''),
+        };
     }
-    throw (
-        lastEnoent ??
-        new Error('Aucun binaire ESLint invocable (bunx/local/npx)')
-    );
 }
 
 const PROBE_SOURCE = [
@@ -113,7 +79,7 @@ try {
 
 if (invocationError) {
     console.error(
-        "FAIL  impossible d'invoquer ESLint (bunx/local/npx tous indisponibles) :"
+        'FAIL  ESLint local inutilisable. Installer les dépendances avec bun install --frozen-lockfile.'
     );
     console.error(String(invocationError.message || invocationError));
     process.exit(1);

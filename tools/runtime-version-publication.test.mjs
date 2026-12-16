@@ -31,10 +31,20 @@ const { versions: ACTION_VERSIONS } = alignmentActionVersions(
     parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')),
     'de l’alignement'
 );
-const files = () =>
+const actualFiles = () =>
     Object.fromEntries(
         SOURCE_PATHS.map((p) => [p, readFileSync(join(ROOT, p), 'utf8')])
     );
+// Les cas historiques sans empreinte ne dépendent pas du registre. Les cas
+// épinglés sont vérifiés à part avec un résolveur borné.
+const files = () => {
+    const source = actualFiles();
+    source.Dockerfile = source.Dockerfile.replace(
+        /@sha256:[a-f0-9]{64}(?= AS )/g,
+        ''
+    );
+    return source;
+};
 const repo = 'fixture/repo',
     main = 'a'.repeat(40),
     head = 'b'.repeat(40);
@@ -151,11 +161,20 @@ function gitFixture(t, runtime = 'bun', side = 'image') {
         'ci-action-versions.mjs',
         'runtime-version-policy.mjs',
         'runtime-version-workflow.mjs',
+        'official-image-digest.mjs',
+        'nginx-relay-constants.mjs',
     ])
         writeFileSync(
             join(trusted, 'tools', name),
             readFileSync(join(ROOT, 'tools', name))
         );
+    mkdirSync(join(trusted, 'tools/generator-platform'), { recursive: true });
+    writeFileSync(
+        join(trusted, 'tools/generator-platform/check-nginx-image.mjs'),
+        readFileSync(
+            join(ROOT, 'tools/generator-platform/check-nginx-image.mjs')
+        )
+    );
     writeFileSync(join(trusted, 'package.json'), base['package.json']);
     symlinkSync(join(ROOT, 'node_modules'), join(trusted, 'node_modules'));
     const metadata = pr(baseSha, headSha);
