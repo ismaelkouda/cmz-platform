@@ -1199,7 +1199,7 @@ jobs:
       - name: check:i18n (clés référencées sans définition)
         run: node tools/check-i18n.mjs
 
-  # ─── Job T6-2 : inventaire de licences tierces (license-checker) ─────────
+  # ─── Job T6-2 : inventaire natif de licences tierces ─────────
   # Reproduit en continu la méthode manuelle de
   # docs/architecture/licences-tierces.md — jusqu'ici rejouée à la main,
   # dérivée silencieusement dès le 2026-08-04 (ajout d'axe-core, MPL-2.0,
@@ -1235,6 +1235,9 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: Test du lecteur de licences et des expressions SPDX
+        run: node --test tools/check-licenses.test.mjs
 
       - name: check:licenses (production permissive + exceptions dev-only)
         run: node tools/check-licenses.mjs
