@@ -495,3 +495,136 @@ test('X4-config : le harnais compare le chemin relayé sans expression réguliè
     assert.equal(echoes('path=/a.cs|', '/a.css?'), false);
     assert.equal(echoes(undefined, '/'), false);
 });
+
+test('X4-config : le premier docker run expose seulement sa catégorie d’échec', async (t) => {
+    const root = await scratch(t, 'cmz-relay-diagnostic-');
+    const trace = join(root, 'calls.log');
+    const marker = 'MARQUEUR_PRIVE_X4';
+    const url = `https://auth.docker.io/token?scope=${marker}`;
+    const authError = (address, status) =>
+        `docker: Error response from daemon: failed to fetch anonymous token: unexpected status from GET request to ${address}: ${status}`;
+    const exact = authError(url, '429 Too Many Requests');
+    const failedLogin =
+        'too many failed login attempts for username or IP address';
+    const postError = (status) =>
+        `unexpected status from POST request to https://auth.docker.io/token: ${status}: ${failedLogin}`;
+    const entry = new URL('./check-nginx-relay.mjs', import.meta.url);
+    await writeFile(
+        join(root, 'docker'),
+        `#!/bin/sh
+printf '%s %s\\n' "$1" "$2" >> "$DOCKER_FIXTURE_TRACE"
+case "$1 $2" in
+    'network create'|'rm -f'|'network rm') exit 0 ;;
+    'run -d')
+        [ "$7 $8" = '--network-alias svc' ] || exit 97
+        printf '%s\\n' "$DOCKER_FIXTURE_STDOUT"
+        printf '%s\\n' "$DOCKER_FIXTURE_STDERR" >&2
+        exit 125 ;;
+    *) exit 97 ;;
+esac
+`,
+        { mode: 0o700 }
+    );
+    for (const [label, stderr, stdout, expected] of [
+        ['hôte et statut exacts', exact, marker, 'AUTH_DOCKER_HUB_429'],
+        [
+            'POST Oracle avec suffixe de limitation',
+            postError('429 Too Many Requests'),
+            marker,
+            'AUTH_DOCKER_HUB_429',
+        ],
+        [
+            'POST 401 avec le même suffixe',
+            postError('401 Unauthorized'),
+            '',
+            'INCONNU',
+        ],
+        [
+            'erreur HTTP entre guillemets',
+            `docker: Error response from daemon: Get "${url}": received unexpected HTTP status: 429 Too Many Requests`,
+            marker,
+            'AUTH_DOCKER_HUB_429',
+        ],
+        [
+            'suffixe d’hôte',
+            authError(
+                url.replace('auth.docker.io', 'auth.docker.io.invalid'),
+                '429 Too Many Requests'
+            ),
+            '',
+            'INCONNU',
+        ],
+        [
+            'hôte apparent dans les identifiants',
+            authError(
+                url.replace(
+                    'auth.docker.io',
+                    'auth.docker.io@registry.invalid'
+                ),
+                '429 Too Many Requests'
+            ),
+            '',
+            'INCONNU',
+        ],
+        [
+            '429 dans la requête, 401 en réponse',
+            authError(`${url}&value=429`, '401 Unauthorized'),
+            '',
+            'INCONNU',
+        ],
+        [
+            'chemin autre que token',
+            authError(
+                url.replace('/token?', '/autre?'),
+                '429 Too Many Requests'
+            ),
+            '',
+            'INCONNU',
+        ],
+        ['statut 4290', authError(url, '4290'), '', 'INCONNU'],
+        ['stderr imprévu', `erreur ${marker}`, exact, 'INCONNU'],
+        ['stderr vide', '', exact, 'INCONNU'],
+    ]) {
+        await t.test(label, async () => {
+            await writeFile(trace, '');
+            const child = spawnSync(
+                process.execPath,
+                [
+                    '--input-type=module',
+                    '--eval',
+                    `const { withRelay } = await import(process.argv[1]);
+await withRelay(process.argv[2], 'CMZ_UNUSED', 'http://svc:8000/', () => {
+    throw new Error('le relais ne devrait pas démarrer');
+});`,
+                    entry.href,
+                    join(root, marker),
+                ],
+                {
+                    cwd: root,
+                    env: {
+                        PATH: root,
+                        DOCKER_FIXTURE_TRACE: trace,
+                        DOCKER_FIXTURE_STDERR: stderr,
+                        DOCKER_FIXTURE_STDOUT: stdout,
+                    },
+                    encoding: 'utf8',
+                    timeout: 30_000,
+                }
+            );
+            assert.ifError(child.error);
+            assert.equal(child.status, 1);
+            assert.ok(
+                child.stderr.includes(
+                    `docker run -d (service fictif) code=125 [${expected}]`
+                ),
+                'la catégorie attendue est publiée par le premier lancement'
+            );
+            assert.ok(!child.stderr.includes(marker));
+            assert.equal(child.stdout, '');
+            assert.equal(
+                await readFile(trace, 'utf8'),
+                'network create\nrun -d\nrm -f\nnetwork rm\n'
+            );
+        });
+    }
+});
