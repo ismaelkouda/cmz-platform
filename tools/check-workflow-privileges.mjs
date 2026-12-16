@@ -70,10 +70,14 @@ import {
     ciActionVersions,
 } from './runtime-version-workflow.mjs';
 
+import { NGINX_FRESHNESS_WORKFLOW } from './nginx-relay-constants.mjs';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TRUSTED_REF = "github.ref == 'refs/heads/main'";
 
 export const REVIEWED_EVENTS = [
+    // La ref du groupe gh-readonly-queue est distincte de main.
+    'merge_group',
     'pull_request',
     'push',
     'schedule',
@@ -99,6 +103,7 @@ export const WORKFLOW_RUN_CONTRACTS = {
     },
 };
 export const WORKFLOW_RUN_FILES = Object.keys(WORKFLOW_RUN_CONTRACTS);
+export { NGINX_FRESHNESS_WORKFLOW } from './nginx-relay-constants.mjs';
 
 // Écritures de job acceptées. Toute autre écriture échoue : l'ajouter ici est
 // une décision relue, pas un effet de bord.
@@ -120,6 +125,10 @@ export const ALLOWED_JOB_WRITES = {
     'security-overrides-repair.yml': {
         events: ['schedule', 'workflow_dispatch'],
         jobs: { publish: ['actions', 'contents', 'pull-requests'] },
+    },
+    [NGINX_FRESHNESS_WORKFLOW]: {
+        events: ['schedule', 'workflow_dispatch'],
+        jobs: { followup: ['issues'] },
     },
     'macos-runner-rerun.yml': {
         events: ['workflow_run'],
@@ -570,11 +579,16 @@ function loadWorkflows() {
 async function main() {
     const { repositoryRuntimeErrors } =
         await import('./runtime-version-policy.mjs');
+    const { nginxFollowupContentErrors } =
+        await import('./nginx-followup-policy.mjs');
     const workflows = loadWorkflows();
     const violations = [
         ...checkWorkflows(workflows),
-        ...repositoryRuntimeErrors(ROOT),
+        ...nginxFollowupContentErrors(workflows),
     ];
+    // Le contrôle de runtime relit les YAML et suppose qu'ils sont valides.
+    if (violations.length === 0)
+        violations.push(...repositoryRuntimeErrors(ROOT));
     if (violations.length) {
         console.error('❌ check:workflow-privileges');
         for (const violation of violations) console.error(`  - ${violation}`);

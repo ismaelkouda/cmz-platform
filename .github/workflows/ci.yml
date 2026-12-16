@@ -32,12 +32,27 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # File de fusion : les contextes requis de `main` doivent aussi être rapportés
+  # sur le commit du groupe (branche gh-readonly-queue/main/…), sinon la file
+  # attend un contrôle qui n'arrive jamais. Actions ne prend en charge que
+  # `checks_requested` ; `merge_group` filtre par `branches` ou
+  # `branches-ignore`, jamais par `paths`. La base de diff d'une entrée est son
+  # parent (`merge_group.base_sha`) : chaque entrée doit donc passer ses
+  # propres contrôles (réglage de file ALLGREEN, « Require all queue entries to
+  # pass required checks »). Garde : check:branch-protection-contexts
+  # (merge_group, aucun job requis sauté, groupes de concurrence distincts).
+  merge_group:
+    types: [checks_requested]
+    branches: [main]
   # Le workflow d'auto-réparation crée sa PR avec GITHUB_TOKEN. GitHub ne
   # redéclenche pas pull_request dans ce cas ; ce dispatch explicite attache
   # exactement les mêmes checks requis au SHA de la branche automatisée.
   workflow_dispatch:
 
 # Audit G-8 : un seul run actif par PR / branche — annule le précédent.
+# Dans la file, `pull_request` est vide et `github.ref` est la branche
+# temporaire de l'entrée (refs/heads/gh-readonly-queue/main/…, une par PR) :
+# un run de PR (groupe = son numéro) et un run de la file ne s'annulent jamais.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -368,7 +383,12 @@ jobs:
         id: library-impact
         env:
           LIBRARY_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
-        run: node tools/library-ci-impact.mjs --base "$LIBRARY_DIFF_BASE" >> "$GITHUB_OUTPUT"
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          base="$LIBRARY_DIFF_BASE"
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
+          node tools/library-ci-impact.mjs --base "$base" >> "$GITHUB_OUTPUT"
 
       - uses: oven-sh/setup-bun@v2
         if: steps.library-impact.outputs.isolation == 'true'
@@ -421,7 +441,12 @@ jobs:
         id: library-impact
         env:
           LIBRARY_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
-        run: node tools/library-ci-impact.mjs --base "$LIBRARY_DIFF_BASE" >> "$GITHUB_OUTPUT"
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          base="$LIBRARY_DIFF_BASE"
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
+          node tools/library-ci-impact.mjs --base "$base" >> "$GITHUB_OUTPUT"
 
       - uses: oven-sh/setup-bun@v2
         if: steps.library-impact.outputs.integration == 'true'
@@ -589,12 +614,14 @@ jobs:
         run: node --test tools/check-mapper-dto-conformity.test.mjs && node tools/check-mapper-dto-conformity.mjs
 
       - name: Set schema diff base branch
+        env:
+          SCHEMA_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "SCHEMA_DIFF_BASE=origin/${{ github.base_ref }}" >> $GITHUB_ENV
-          else
-            echo "SCHEMA_DIFF_BASE=HEAD~1" >> $GITHUB_ENV
-          fi
+          base="$SCHEMA_DIFF_BASE"
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
+          echo "SCHEMA_DIFF_BASE=$base" >> $GITHUB_ENV
 
       - name: check:dto-schema-breaking-changes (T2-2, diff sémantique)
         run: node --test tools/check-dto-schema-breaking-changes.test.mjs && node tools/check-dto-schema-breaking-changes.mjs --base ${{ env.SCHEMA_DIFF_BASE }}
@@ -639,12 +666,14 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Set NX base branch
+        env:
+          NX_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "NX_BASE=origin/${{ github.base_ref }}" >> $GITHUB_ENV
-          else
-            echo "NX_BASE=HEAD~1" >> $GITHUB_ENV
-          fi
+          base="$NX_DIFF_BASE"
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
+          echo "NX_BASE=$base" >> $GITHUB_ENV
 
       # ESLint — boundaries Nx + règles Angular (ADR-0010 portail niveau Lint)
       # --max-warnings=0 est porté par targetDefaults.lint (nx.json), pas par nx CLI
@@ -829,12 +858,14 @@ jobs:
         run: bunx playwright install chromium --with-deps
 
       - name: Set NX base branch
+        env:
+          NX_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "NX_BASE=origin/${{ github.base_ref }}" >> $GITHUB_ENV
-          else
-            echo "NX_BASE=HEAD~1" >> $GITHUB_ENV
-          fi
+          base="$NX_DIFF_BASE"
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
+          echo "NX_BASE=$base" >> $GITHUB_ENV
 
       - name: E2E smoke login
         run: bunx nx run backoffice-angular:e2e
@@ -976,7 +1007,12 @@ jobs:
         id: corpus-impact
         env:
           CORPUS_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
-        run: node tools/corpus/ci-impact.mjs --base "$CORPUS_DIFF_BASE" >> "$GITHUB_OUTPUT"
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          base="$CORPUS_DIFF_BASE"
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
+          node tools/corpus/ci-impact.mjs --base "$base" >> "$GITHUB_OUTPUT"
 
       - uses: oven-sh/setup-bun@v2
         if: steps.corpus-impact.outputs.deep == 'true'
@@ -1315,14 +1351,12 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Tests des chemins, plans, ownership et reprise
         run: bun run test:external-application-shells
+      - name: Structure de l'image nginx épinglée (X4-config)
+        run: bun run check:nginx-image
       # X4-config : relais nginx sur l'image officielle épinglée (en-têtes,
       # amont, redirections, cookies, arrêts sans valeur, contre-mutations).
       - name: Relais nginx de même origine (X4-config)
         run: bun run check:nginx-relay
-      # Filet d'empreinte : l'image épinglée correspond-elle encore à son tag ?
-      # Trois issues fermées ; un registre injoignable rougit l'étape.
-      - name: Empreinte de l'image nginx du relais (X4-config)
-        run: bun run check:nginx-digest
       - name: Racine physique de la preuve hors atelier
         id: external-proof-root
         shell: bash

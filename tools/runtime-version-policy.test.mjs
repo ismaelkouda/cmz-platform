@@ -288,6 +288,12 @@ test('runtime: chaque paire source/CI/Docker refuse un pin et une assertion neut
             w.on.pull_request.paths = ['Dockerfile'];
         },
         (w) => {
+            delete w.on.merge_group;
+        },
+        (w) => {
+            w.on.merge_group.branches = ['release'];
+        },
+        (w) => {
             w.jobs.oracle.if = false;
         },
         (w) => {
