@@ -76,6 +76,7 @@ test('une montée uniforme des actions passe les portes, une montée isolée éc
     ];
     for (const [path, text] of original) writeFileSync(path, bump(text));
     run(fixture, ['tools/check-ci-wiring.mjs'], 0);
+    run(fixture, ['tools/check-branch-protection-contexts.mjs'], 0);
     run(fixture, ['--test', 'tools/library-ci-policy.test.mjs'], 0);
     run(fixture, ['tools/check-workflow-privileges.mjs'], 0);
     run(fixture, checkNx, 0);
