@@ -31,12 +31,12 @@ import {
     runtimeWorkflowErrors,
     runtimeAssertion,
     alignmentWorkflow,
-    ciActionVersions,
+    alignmentActionVersions,
     productionImageSteps,
 } from './runtime-version-workflow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const { versions: ACTION_VERSIONS } = ciActionVersions(
+const { versions: ACTION_VERSIONS } = alignmentActionVersions(
     parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')),
     'de l’alignement'
 );

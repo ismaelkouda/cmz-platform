@@ -43,9 +43,10 @@ import { isDeepStrictEqual } from 'node:util';
 import { parse as parseYaml } from 'yaml';
 
 import { tokenizeExpression } from './check-workflow-privileges.mjs';
-import { bundleProductionSteps } from './runtime-version-workflow.mjs';
-
-const bundleSteps = bundleProductionSteps();
+import {
+    bundleProductionSteps,
+    ciActionVersions,
+} from './runtime-version-workflow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const WORKFLOWS_DIR = '.github/workflows';
@@ -535,15 +536,30 @@ export function mergeQueueErrors(label, workflow, declared) {
                     `${label} › ${key} : dépend de \`${need}\`, qui n'est pas un contrôle requis ; son échec sauterait ce job, compté réussi.`
                 );
         const steps = Array.isArray(job.steps) ? job.steps : [];
-        const start = steps.findIndex((step) => step?.id === bundleSteps[0].id);
-        const exactBundle =
+        let start = -1;
+        let exactBundle = false;
+        if (
             (label === WORKFLOW_PATH || label === 'ci.yml') &&
-            key === 'oracle' &&
-            start >= 0 &&
-            isDeepStrictEqual(
-                steps.slice(start, start + bundleSteps.length),
-                bundleSteps
+            key === 'oracle'
+        ) {
+            const { versions, errors: versionErrors } = ciActionVersions(
+                workflow,
+                'du bundle Oracle',
+                ['actions/upload-artifact']
             );
+            if (versionErrors.length === 0) {
+                const bundleSteps = bundleProductionSteps(versions);
+                start = steps.findIndex(
+                    (step) => step?.id === bundleSteps[0].id
+                );
+                exactBundle =
+                    start >= 0 &&
+                    isDeepStrictEqual(
+                        steps.slice(start, start + bundleSteps.length),
+                        bundleSteps
+                    );
+            }
+        }
         steps.forEach((step, index) => {
             // Ces deux étapes de diagnostic ne tournent qu’après échec
             // du contrôle de fraîcheur sur une PR Dependabot. Le contrat

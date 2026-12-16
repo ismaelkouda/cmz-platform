@@ -19,6 +19,7 @@ import {
     simulatedRuns,
     stepConditionContexts,
 } from './check-branch-protection-contexts.mjs';
+import { readCiActionVersions } from './ci-action-versions.mjs';
 import { bundleProductionSteps } from './runtime-version-workflow.mjs';
 
 test('cartesianProduct combine tous les axes', () => {
@@ -315,13 +316,20 @@ test('file de fusion : le déclencheur merge_group est exigé, avec checks_reque
 
 test('file de fusion : seuls les diagnostics Dependabot du bloc Oracle intact sont admis', () => {
     const workflow = queueWorkflow();
-    const steps = bundleProductionSteps();
+    const { versions, errors } = readCiActionVersions('du bundle Oracle');
+    assert.deepEqual(errors, []);
+    const steps = bundleProductionSteps(versions);
     workflow.jobs.oracle.steps = steps;
     assert.deepEqual(mergeQueueErrors('ci.yml', workflow, DECLARED), []);
     assert.equal(mergeQueueErrors('autre.yml', workflow, DECLARED).length, 2);
+    workflow.jobs.guardrails.steps.push({
+        uses: 'actions/upload-artifact@v999',
+    });
+    assert.equal(mergeQueueErrors('ci.yml', workflow, DECLARED).length, 2);
+    workflow.jobs.guardrails.steps.pop();
     steps[2].run = 'bun run check:versions';
     assert.equal(mergeQueueErrors('ci.yml', workflow, DECLARED).length, 2);
-    workflow.jobs.oracle.steps = bundleProductionSteps().slice(2);
+    workflow.jobs.oracle.steps = bundleProductionSteps(versions).slice(2);
     assert.equal(mergeQueueErrors('ci.yml', workflow, DECLARED).length, 2);
 });
 
