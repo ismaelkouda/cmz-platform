@@ -130,9 +130,16 @@ test('qualification : W22/S26 sélectionne S et refuse un runtime erroné avant 
     const candidate = join(root, 'nx-qualified-candidate');
     const bin = join(root, 'bin');
     for (const dir of [trusted, candidate, bin]) mkdirSync(dir);
+    const candidateNode = readFileSync(
+        new URL('../.nvmrc', import.meta.url),
+        'utf8'
+    ).trim();
+    const candidateBun = JSON.parse(
+        readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+    ).packageManager.slice(4);
     for (const [dir, node, bun] of [
         [trusted, '22.22.3', '1.3.14'],
-        [candidate, '26.12.0', '1.4.5'],
+        [candidate, candidateNode, candidateBun],
     ]) {
         writeFileSync(
             join(dir, 'package.json'),
@@ -180,8 +187,8 @@ test('qualification : W22/S26 sélectionne S et refuse un runtime erroné avant 
             resolve(trusted, expand(steps[bunAt].with['bun-version-file']))
         )
     ).packageManager.slice(4);
-    assert.equal(selectedNode, '26.12.0');
-    assert.equal(selectedBun, '1.4.5');
+    assert.equal(selectedNode, candidateNode);
+    assert.equal(selectedBun, candidateBun);
     const install = steps
         .find((s) => s.id === 'qualification-prepare')
         .run.split('\n')

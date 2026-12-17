@@ -10,8 +10,8 @@ import {
 
 const repository = new URL('../..', import.meta.url).pathname;
 
-test('sélectionne la recette par plateforme Nx et ne mute jamais le registre partagé', () => {
-    const status = JSON.parse(
+test('sélectionne la recette par plateforme Nx et ne mute jamais le registre partagé', (t) => {
+    const track = JSON.parse(
         readFileSync(
             join(
                 repository,
@@ -19,7 +19,14 @@ test('sélectionne la recette par plateforme Nx et ne mute jamais le registre pa
             ),
             'utf8'
         )
-    ).tracks[0].status;
+    ).tracks[0];
+    const { status } = track;
+    const node =
+        track.verification?.tested_versions?.node ??
+        readFileSync(join(repository, '.nvmrc'), 'utf8').trim();
+    // La fixture exerce la sélection de la recette avec la preuve enregistrée.
+    // La sélection de production garde le contrôle du runtime hôte.
+    t.mock.property(process.versions, 'node', node);
     const first = loadLibraryConfiguration(
         repository,
         'backoffice-angular',

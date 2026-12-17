@@ -11,7 +11,7 @@ consulter, l'historique Git fait foi.
 > et [PLAT-9 / issue #64](https://github.com/ismaelkouda/cmz-platform/issues/64).
 
 <!-- BEGIN:GENERATED:monorepo-status -->
-- **Dernière mise à jour :** 2026-11-21 (généré par `tools/generate-status.mjs`)
+- **Dernière mise à jour :** 2026-12-14 (généré par `tools/generate-status.mjs`)
 - **État :** **Phase 08** — génération depuis patterns ([ADR-0013](../adr/0013-phases-08-generation-et-09-verification.md)). Socle outillé + Kernel `shared/` / `@cmz/core` + **19** modules livrés/compilants (**72** libs + **6** app ; **2 735** `.ts` hors tests). Voir [`STATUS.md`](../../STATUS.md).
 - **Familles IR :** `workflow-action` **4/4**, `read-only-view` **4/4**. Corpus **1 507** paires. CI `corpus:ci` (structural-only) + Tier 2 nightly.
 <!-- END:GENERATED:monorepo-status -->
@@ -45,7 +45,7 @@ d'imports, `package.json`/`project.json`/paths TS. Voir son
 Vitest). Build production : `bunx nx run backoffice-angular:build:production`.
 
 <!-- BEGIN:GENERATED:bundle-metrics -->
-- **Bundle initial (production, raw)** : **755.27 kB** — source [`bundle-metrics.json`](../../apps/backoffice-angular/bundle-metrics.json) (mesuré 2026-12-08 via `bun run bundle:record` après build).
+- **Bundle initial (production, raw)** : **755.27 kB** — source [`bundle-metrics.json`](../../apps/backoffice-angular/bundle-metrics.json) (mesuré 2026-12-14 via `bun run bundle:record` après build).
 - **Budgets** (`project.json`) : warning `900kb` / error `1mb` — politique [ADR-0016](../adr/0016-politique-budget-bundle.md) (hausse interdite sans ADR).
 <!-- END:GENERATED:bundle-metrics -->
 
@@ -102,7 +102,7 @@ unicité découle de leur emplacement.
 | bun   | `>= 1.3.0`                             | —                        |
 
 Déclarés dans `engines` et `packageManager`, et **vérifiés** au `preinstall`.
-`.nvmrc` fixe 26.12.0.
+`.nvmrc` fixe 26.14.0.
 
 ## Garde-fous automatisés
 
