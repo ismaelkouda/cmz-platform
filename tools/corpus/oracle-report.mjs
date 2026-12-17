@@ -77,7 +77,6 @@ export function partitionPairTargets(targets, verifiedOracles) {
  * Construit le rapport oracle pour une paire (emit --verify).
  *
  * @param {object} args
- * @param {boolean} args.structuralOnly
  * @param {ModuleGateResult | null | undefined} args.gate
  * @param {string[] | undefined} args.pairOracle
  * @param {Set<string>} args.verifiedOracles
@@ -86,7 +85,6 @@ export function partitionPairTargets(targets, verifiedOracles) {
  * @returns {OracleReport}
  */
 export function buildOracleReport({
-    structuralOnly,
     gate,
     pairOracle,
     verifiedOracles,
@@ -99,7 +97,7 @@ export function buildOracleReport({
     /** @type {OracleReport} */
     const report = {
         ran_at: ranAt,
-        mode: structuralOnly ? 'structural-only' : 'full',
+        mode: 'structural-only',
         build: checkFromGate(gate?.results, 'build', ranAt),
         lint: checkFromGate(gate?.results, 'lint', ranAt),
         test: checkFromGate(gate?.results, 'test', ranAt),
@@ -164,6 +162,7 @@ export function assertOracleReportShape(report) {
     ]) {
         if (!(key in r)) errors.push(`missing ${key}`);
     }
+    // Les rapports historiques restent lisibles selon le schéma versionné.
     if (r.mode !== 'structural-only' && r.mode !== 'full') {
         errors.push(`mode invalid: ${String(r.mode)}`);
     }

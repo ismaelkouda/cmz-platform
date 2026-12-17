@@ -9,7 +9,7 @@
  *   node tools/corpus/emit-all.mjs [--verify] [--structural-only]
  */
 
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -42,7 +42,7 @@ const ALL_MODULES = [
     'shared',
 ];
 
-const passArgs = process.argv.slice(2).join(' ');
+const passArgs = process.argv.slice(2);
 
 console.log(
     `🚀 Lancement du Corpus SEOS sur l'ensemble des ${ALL_MODULES.length} modules...`
@@ -57,14 +57,16 @@ for (const mod of ALL_MODULES) {
     console.log(`📦 [Corpus SEOS] Traitement du module : ${mod}`);
     console.log(`---------------------------------------------------------`);
     try {
-        const cmd = `node tools/corpus/emit-pairs.mjs ${mod} ${passArgs}`;
-        execSync(cmd, {
-            cwd: ROOT,
-            stdio: 'inherit',
-            env: process.env,
-        });
+        execFileSync(
+            process.execPath,
+            ['tools/corpus/emit-pairs.mjs', mod, ...passArgs],
+            {
+                cwd: ROOT,
+                stdio: 'inherit',
+            }
+        );
         successCount++;
-    } catch (err) {
+    } catch {
         failCount++;
         failures.push(mod);
         console.error(`❌ Échec du module ${mod}`);
@@ -73,7 +75,7 @@ for (const mod of ALL_MODULES) {
 
 console.log(`\n=========================================================`);
 console.log(`📊 Bilan Corpus SEOS (${ALL_MODULES.length} modules) :`);
-console.log(`  ✅ ${successCount} module(s) validé(s)`);
+console.log(`  ✅ ${successCount} module(s) traité(s) sans erreur`);
 if (failCount > 0) {
     console.error(
         `  ❌ ${failCount} module(s) en échec : ${failures.join(', ')}`
@@ -81,6 +83,8 @@ if (failCount > 0) {
     process.exit(1);
 } else {
     console.log(
-        `🎉 100% des ${ALL_MODULES.length} modules sont validés par l'Oracle SEOS !`
+        passArgs.includes('--verify')
+            ? 'Mode structural-only — contrôles Nx terminés.'
+            : 'Mode structural-only — sans vérification des oracles de paire.'
     );
 }

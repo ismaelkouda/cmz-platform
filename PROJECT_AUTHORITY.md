@@ -115,6 +115,11 @@ Avant de retirer une fonctionnalité legacy :
 4. déployer progressivement avec une stratégie de retour arrière ;
 5. retirer seulement les consommateurs devenus inutiles.
 
+Depuis la décision du propriétaire du 17 décembre 2026, la validation du
+corpus se limite aux fichiers du dépôt et à leurs contrôles Nx. La comparaison
+aux fichiers de l’application d’origine est supprimée. Cette décision ne
+modifie ni la preuve C5 ni les critères de qualification de l’atelier.
+
 L'issue #64 gouverne la dernière promotion humaine de la preuve de composition ;
 son état GitHub doit être relu avant toute action. L'archivage du corpus et la
 réduction de ses jobs CI constituent un changement séparé après cette clôture.

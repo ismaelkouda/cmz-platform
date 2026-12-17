@@ -368,10 +368,10 @@ Format d'entrée :
   [ADR-0014](../adr/0014-figer-le-legacy-via-lock-json.md).
 - **Contexte :** audit B-3 / P0-6 — legacy ~858 Mo, origin privé ; sous-module
   trop coûteux pour chaque clone.
-- **Implication corpus :** `check:legacy-lock` en CI ; `--verify` complet
-  exige `SEOS_LEGACY_ROOT` au SHA piné ; B-4 tamponne `legacy_ref` ; B-5
-  (`corpus-full` sur `main`) checkout le pin via `legacy:checkout` puis
-  `bun run corpus:full` **sans** `--structural-only`.
+- Depuis le 17 décembre 2026, la validation du verrou contrôle sa forme.
+  La référence de provenance reste inscrite dans les paires. La CI ne
+  télécharge plus le dépôt d’origine.
+
 - **Statut :** **accepted**
 
 ---
@@ -385,6 +385,6 @@ Format d'entrée :
   [ADR-0015](../adr/0015-mode-structural-only-pas-de-correspondance-legacy.md).
 - **Contexte :** audit B-6 / P0-6 — le nom `--oracle-only` laissait croire
   qu'un `verified` structurel valait une validation legacy.
-- **Implication :** job PR = structurel ; job `corpus-full` (main) = chemins
-  legacy + oracles ; Phase 09 reste le gate comportemental.
+- Depuis le 17 décembre 2026, seules les vérifications structurelles du
+  corpus sont exécutées, y compris sur `main`.
 - **Statut :** **accepted**

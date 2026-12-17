@@ -5,9 +5,8 @@
  * Usage:
  *   node tools/corpus/emit-pairs.mjs processing [--verify] [--structural-only] [--tranche A|B] [--report] [--dry-run]
  *
- * --structural-only : vérification structurelle Nx Tier 1 — ignore chemins legacy
- *   (ADR-0015 / audit B-6). Alias déprécié : --oracle-only / CORPUS_ORACLE_ONLY=1.
- * Hors --structural-only : SEOS_LEGACY_ROOT obligatoire (pas de fallback, audit B-1).
+ * Le seul mode est structural-only. Les références historiques indiquent
+ * la provenance des paires. Seules les cibles Nx locales sont vérifiées.
  *
  * Oracle empilé (audit H-1) : `:build` (structural) + `:test` (behavioral /
  * chantier C) dès que le projet déclare un target Vitest — voir
@@ -45,11 +44,10 @@ import {
     CRUD_ENTITY_MODULES,
     expandCrudEntityChain,
 } from './crud-entity.mjs';
-import { requireLegacyRoot } from './legacy-root.mjs';
 import { assertModuleGate } from './module-gate.mjs';
 import { oracleLevel } from './oracle-levels.mjs';
 import { buildOracleReport } from './oracle-report.mjs';
-import { existsAt, resolveStatus } from './resolve-status.mjs';
+import { resolveStatus } from './resolve-status.mjs';
 
 const CHAINS = {
     ...WORKFLOW_CHAINS,
@@ -95,12 +93,6 @@ const ROOT = resolve(__dirname, '../..');
 const args = process.argv.slice(2);
 const moduleName = args[0];
 const verify = args.includes('--verify');
-/** ADR-0015 — structural-only = oracles Nx, pas de correspondance legacy. */
-const structuralOnly =
-    args.includes('--structural-only') ||
-    args.includes('--oracle-only') || // alias déprécié
-    process.env.CORPUS_STRUCTURAL_ONLY === '1' ||
-    process.env.CORPUS_ORACLE_ONLY === '1'; // alias déprécié
 const trancheIdx = args.indexOf('--tranche');
 const tranche =
     trancheIdx !== -1 ? args[trancheIdx + 1]?.toUpperCase() : undefined;
@@ -115,9 +107,6 @@ if (!moduleName || moduleName.startsWith('--')) {
     );
     process.exit(1);
 }
-
-/** Requis hors --structural-only (audit B-1 / P0-6). */
-const LEGACY_ROOT = requireLegacyRoot({ optional: structuralOnly });
 
 /** Pin legacy — audit B-4 / ADR-0014. Toujours depuis legacy.lock.json. */
 function loadLegacyRef() {
@@ -192,9 +181,7 @@ function emitPairs(pairs, gateResult) {
 
     return pairs.map((pair) => {
         const status = resolveStatus(pair, verifiedOracles, {
-            structuralOnly,
             verify,
-            legacyRoot: LEGACY_ROOT,
             root: ROOT,
         });
         const out = {
@@ -206,13 +193,9 @@ function emitPairs(pairs, gateResult) {
         if (status === 'verified') {
             out.verified_at = today;
         }
-        if (status === 'blocked' && !out.notes) {
-            out.notes = `Legacy introuvable: ${pair.legacy}`;
-        }
         // H-5 / T2-7 — evidence horodatée uniquement sur passe --verify
         if (verify) {
             out.oracle_report = buildOracleReport({
-                structuralOnly,
                 gate: gateResult,
                 pairOracle: pair.oracle,
                 verifiedOracles,
@@ -237,7 +220,9 @@ function printReport(pairs) {
 
     console.log(`\n# Corpus report — ${moduleName}`);
     console.log(
-        `Legacy root: ${LEGACY_ROOT ?? '(non requis — structural-only)'}${structuralOnly ? ' (legacy ignoré — ADR-0015)' : ''}`
+        verify
+            ? 'Mode structural-only — oracles Nx'
+            : 'Mode structural-only — sans vérification des oracles de paire'
     );
     console.log(
         `Legacy ref: ${LEGACY_REF.commit.slice(0, 12)} (${LEGACY_REF.date ?? '?'})`
@@ -285,7 +270,7 @@ function printReport(pairs) {
             `   → ${corpusReady ? '✅' : '🔧'} corpus-ready (≥${emitThreshold * 100}% verified, émission intermédiaire)`
         );
         console.log(
-            `   → ${trancheClosed ? '✅' : '🔧'} tranche-closed (100% verified, clôture tranche A)`
+            `   → ${trancheClosed ? '✅' : '🔧'} tranche-closed (seuil Nx ≥${closeThreshold * 100}%)`
         );
         console.log('');
     }
