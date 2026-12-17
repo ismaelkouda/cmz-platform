@@ -4,6 +4,7 @@ import {
     chmodSync,
     mkdtempSync,
     readFileSync,
+    readdirSync,
     rmSync,
     writeFileSync,
 } from 'node:fs';
@@ -24,6 +25,7 @@ import {
     secretViolations,
     tokenizeExpression,
     workflowEvents,
+    workflowActionPinErrors,
 } from './check-workflow-privileges.mjs';
 
 const TRUSTED = "github.ref == 'refs/heads/main'";
@@ -731,4 +733,44 @@ fs.writeFileSync(path,JSON.stringify(state));\n`
     writeFileSync(statePath, JSON.stringify(state));
     assert.notEqual(run().status, 0);
     assert.equal(JSON.parse(readFileSync(statePath)).created, 1);
+});
+
+test('les actions des workflows réels sont épinglées par SHA complet', () => {
+    const files = new URL('../.github/workflows/', import.meta.url);
+    const workflows = readdirSync(files)
+        .filter((name) => /\.ya?ml$/.test(name))
+        .map((file) => ({
+            file,
+            content: readFileSync(new URL(file, files), 'utf8'),
+        }));
+    assert.ok(workflows.length > 0);
+    assert.deepEqual(workflowActionPinErrors(workflows), []);
+    const workflow = workflows.find(({ file }) => file === 'nx-migrations.yml');
+    const mutant = workflow.content.replace(
+        /(uses: actions\/checkout)@[a-f0-9]{40}/,
+        '$1@v7'
+    );
+    assert.notEqual(mutant, workflow.content);
+    assert.match(
+        workflowActionPinErrors([{ ...workflow, content: mutant }]).join('\n'),
+        /checkout@v7/
+    );
+});
+
+test('refuse aussi le SHA court et les tags dans les workflows réutilisables ; permet ./', () => {
+    const content = `jobs:
+  local:
+    uses: ./.github/workflows/example.yml
+  tag:
+    uses: owner/name/.github/workflows/work.yml@main
+  steps:
+    steps:
+      - uses: ./actions/test
+      - uses: owner/name/action@89a824b
+      - uses: owner/name/action@${'a'.repeat(40)}
+`;
+    const errors = workflowActionPinErrors([{ file: 'fixture.yml', content }]);
+    assert.equal(errors.length, 2);
+    assert.match(errors[0], /jobs\.tag.*@main/);
+    assert.match(errors[1], /steps\[1\].*@89a824b/);
 });

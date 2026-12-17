@@ -40,7 +40,7 @@ describe('politique CI corpus conditionnelle', () => {
         assert.equal(deep.if, "steps.corpus-impact.outputs.deep == 'true'");
         for (const step of job.steps.filter(
             (candidate) =>
-                candidate.uses === 'oven-sh/setup-bun@v2' ||
+                candidate.uses?.startsWith('oven-sh/setup-bun@') ||
                 candidate.run?.includes('bun install --frozen-lockfile')
         )) {
             assert.equal(step.if, "steps.corpus-impact.outputs.deep == 'true'");

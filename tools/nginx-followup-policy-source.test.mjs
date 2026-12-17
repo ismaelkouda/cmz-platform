@@ -144,7 +144,10 @@ test('nginx : YAML lu de façon fermée (document, clé en double, avertissement
 test('nginx : versions des actions lues dans ci.yml, montée Dependabot verte', () => {
     const bump = (text, from, to) => text.split(from).join(to);
     const next = (version) =>
-        version.replace(/@v(\d+)$/, (_, n) => `@v${Number(n) + 1}`);
+        version.replace(
+            /@([a-f0-9])[a-f0-9]{39}$/,
+            (_, first) => `@${(first === '0' ? '1' : '0').repeat(40)}`
+        );
     assert.notEqual(next(CHECKOUT), CHECKOUT);
     for (const action of [CHECKOUT, SETUP_NODE]) {
         // Tous les workflows montent ensemble : admis.
@@ -177,7 +180,7 @@ test('nginx : versions des actions lues dans ci.yml, montée Dependabot verte', 
         `${C}.steps[0].uses : ${show(CHECKOUT)} attendu, trouvé ${show(next(CHECKOUT))}`,
         `${P}.steps[0].uses : ${show(CHECKOUT)} attendu, trouvé ${show(next(CHECKOUT))}`,
     ]);
-    // Épinglage par SHA du seul workflow nginx, action tierce : refusés.
+    // Autre SHA du seul workflow nginx, action tierce : refusés.
     const sha = 'actions/checkout@0123456789abcdef0123456789abcdef01234567';
     assert.deepEqual(contentErrors(bump(source(), CHECKOUT, sha)).length, 2);
     assert.deepEqual(

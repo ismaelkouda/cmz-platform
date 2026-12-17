@@ -22,8 +22,8 @@ const read = (name) =>
     );
 const bump = (source) =>
     source.replace(
-        /(actions\/(?:checkout|setup-node)@v)(\d+)/g,
-        (_, action, version) => action + (Number(version) + 1)
+        /(actions\/(?:checkout|setup-node)@)[a-f0-9]{40}/g,
+        (_, action) => action + 'f'.repeat(40)
     );
 
 test('V1-alignement : le garde prend les versions du ci.yml fourni', () => {
