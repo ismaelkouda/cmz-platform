@@ -36,6 +36,7 @@ function docker(args, { timeout = 60_000 } = {}) {
         status: result.status,
         timedOut: Boolean(result.error) || result.signal !== null,
         output: `${result.stdout ?? ''}${result.stderr ?? ''}`,
+        stderr: result.stderr ?? '',
     };
 }
 
@@ -43,6 +44,25 @@ function ok(args, options) {
     const result = docker(args, options);
     assert.equal(result.status, 0, `docker ${args[0]} ${args[1] ?? ''}`);
     return result.output.trim();
+}
+
+// Une catégorie fixe est publiée. La ligne du démon reste en mémoire.
+const HUB_TOKEN_STATUS =
+    /(?:^|: )unexpected status from (?:GET|POST) request to https:\/\/auth\.docker\.io\/token(?:\?[^\s"]*)?: 429(?: Too Many Requests(?:: too many failed login attempts for username or IP address)?)?\r?$/m;
+const HUB_TOKEN_GET =
+    /(?:^|: )Get "https:\/\/auth\.docker\.io\/token(?:\?[^\s"]*)?": (?:(?:received )?unexpected HTTP status: )?429(?: Too Many Requests(?:: too many failed login attempts for username or IP address)?)?\r?$/m;
+
+function startFixtureService(args) {
+    const result = docker(args);
+    if (result.status === 0) return;
+    const category =
+        HUB_TOKEN_STATUS.test(result.stderr) ||
+        HUB_TOKEN_GET.test(result.stderr)
+            ? 'AUTH_DOCKER_HUB_429'
+            : 'INCONNU';
+    throw new Error(
+        `docker run -d (service fictif) code=${result.status} [${category}]`
+    );
 }
 
 export function get(port, path, headers = {}) {
@@ -189,7 +209,7 @@ export async function withRelay(root, variable, upstream, action) {
     const relay = `cmz-relay-${id}`;
     try {
         ok(['network', 'create', network]);
-        ok([
+        startFixtureService([
             'run',
             '-d',
             '--name',

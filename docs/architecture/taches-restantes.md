@@ -433,8 +433,8 @@ couverture non-régression ; gate emission.
   durcis (H-1/H-2) + réémettre.
 - **T12-11** — ouvert, M, P1, alias `CORPUS-8`. Durcir mapping oracle ↔ fichier
   nx (éviter `:test` vert sans toucher le `.ts` de la paire).
-- **T12-12** — partiel, S, P1, alias `B-5`. Prouver `corpus-full` + legacy
-  checkout verts en continuous sur forge.
+- **T12-12** — décision du propriétaire du 17 décembre 2026.
+  La comparaison au dépôt d’origine est supprimée.
 - **T12-13** — ouvert, XL, P0, alias `PH9- · ADR-0013`. Phase 09 : cadre +
   scénarios équivalence + outillage (= ROAD-2).
 - **T12-14** — ouvert, M, P1, alias `J-7`. Génération lit
@@ -4682,7 +4682,7 @@ Semaine 1  T12-1 tests RO-view → fait (16× test + mappers/filtres/presenter)
 Semaine 2  T12-6 Playwright + smoke mock → fait (CI e2e-smoke)
            T5-3 e2e refus pathsGuard mock → fait (7 e2e verts)
            T2-1 OpenAPI (porteur)
-           T12-12 corpus-full forge
+           T12-12 retiré
            T12-10 re-emit corpus
 
 Semaine 3  T9-1…T9-3 télémétrie

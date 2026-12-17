@@ -151,9 +151,6 @@ export const ALLOWED_SECRET_HANDOVERS = {
             'nx-test': NX_CLOUD,
         },
     },
-    'corpus-full.yml': {
-        'corpus-full': { 'corpus-full': NX_CLOUD },
-    },
     'nightly-integration.yml': {
         integration: {
             'nx-build-development': NX_CLOUD,
@@ -566,6 +563,42 @@ export function checkWorkflows(
     ];
 }
 
+const PINNED_ACTION = /^[\w.-]+\/[\w.-]+(?:\/[\w.-]+)*@[a-f0-9]{40}$/i;
+
+export function workflowActionPinErrors(workflows) {
+    const errors = [];
+    const check = (location, value) => {
+        if (
+            typeof value === 'string' &&
+            (value.startsWith('./') || PINNED_ACTION.test(value))
+        )
+            return;
+        errors.push(
+            `${location} : action externe sans SHA de commit complet (${JSON.stringify(value)})`
+        );
+    };
+    for (const { file, content } of workflows) {
+        const { workflow, errors: parseErrors } = workflowSource(content);
+        if (parseErrors || !isMapping(workflow)) {
+            errors.push(`${file} : YAML invalide pour vérifier les actions`);
+            continue;
+        }
+        for (const [name, job] of Object.entries(workflow.jobs ?? {})) {
+            if (!isMapping(job)) continue;
+            const location = `${file}:jobs.${name}`;
+            if (Object.hasOwn(job, 'uses')) check(location, job.uses);
+            for (const [index, step] of (Array.isArray(job.steps)
+                ? job.steps
+                : []
+            ).entries()) {
+                if (isMapping(step) && Object.hasOwn(step, 'uses'))
+                    check(`${location}.steps[${index}]`, step.uses);
+            }
+        }
+    }
+    return errors;
+}
+
 function loadWorkflows() {
     const directory = join(ROOT, '.github', 'workflows');
     return readdirSync(directory)
@@ -585,6 +618,7 @@ async function main() {
     const workflows = loadWorkflows();
     const violations = [
         ...checkWorkflows(workflows),
+        ...workflowActionPinErrors(workflows),
         ...workflowActionVersionContentErrors(workflows),
         ...nginxFollowupContentErrors(workflows),
     ];

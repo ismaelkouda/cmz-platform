@@ -39,6 +39,10 @@ présente feuille de route ne constate ni nouvelle fermeture ni nouveau run CI.
 Le dossier C6 porte les critères et artefacts ; il reste distinct du parcours
 produit ci-dessus.
 
+La comparaison du corpus avec le dépôt d’origine est supprimée par décision
+du propriétaire du 17 décembre 2026. Les contrôles de structure locaux restent
+en place.
+
 Après cette clôture, l'archivage du corpus historique Angular/SEOS et la
 réduction de ses jobs CI exigent un changement séparé : inventaire des derniers
 consommateurs et transfert des preuves encore utiles. Ne pas supprimer une

@@ -18,8 +18,8 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const workflows = '.github/workflows';
 const bump = (text) =>
     text.replace(
-        /^(\s*(?:-\s+)?uses:\s*[\w.-]+\/[\w./-]+@v)(\d+)(?=\s|$)/gm,
-        (_, prefix, version) => prefix + (Number(version) + 1)
+        /^(\s*(?:-\s+)?uses:\s*[\w.-]+\/[\w./-]+@)([a-f0-9])[a-f0-9]{39}(?=\s|$)/gm,
+        (_, prefix, first) => prefix + (first === '0' ? '1' : '0').repeat(40)
     );
 
 function run(cwd, args, expected) {

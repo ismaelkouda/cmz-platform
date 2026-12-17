@@ -13,7 +13,7 @@ consulter, l'historique Git fait foi.
 <!-- BEGIN:GENERATED:monorepo-status -->
 - **Dernière mise à jour :** 2026-12-14 (généré par `tools/generate-status.mjs`)
 - **État :** **Phase 08** — génération depuis patterns ([ADR-0013](../adr/0013-phases-08-generation-et-09-verification.md)). Socle outillé + Kernel `shared/` / `@cmz/core` + **19** modules livrés/compilants (**72** libs + **6** app ; **2 735** `.ts` hors tests). Voir [`STATUS.md`](../../STATUS.md).
-- **Familles IR :** `workflow-action` **4/4**, `read-only-view` **4/4**. Corpus **1 507** paires. CI `corpus:ci` (structural-only) + `corpus-full` (main) + Tier 2 nightly.
+- **Familles IR :** `workflow-action` **4/4**, `read-only-view` **4/4**. Corpus **1 507** paires. CI `corpus:ci` (structural-only) + Tier 2 nightly.
 <!-- END:GENERATED:monorepo-status -->
 
 ## Contenu du dépôt
@@ -189,12 +189,11 @@ est vert et prouve 41/74 hits de cache distant sur le lint (55,41 %), avec un
 rapport Nx Cloud consultable. Le nightly
 [#34823198590](https://github.com/ismaelkouda/cmz-platform/actions/runs/34823198590)
 est également vert. Si le secret est indisponible (Dependabot, fork ou
-rotation), les trois workflows Nx posent `NX_NO_CLOUD=true` : seul
+rotation), les deux workflows Nx posent `NX_NO_CLOUD=true` : seul
 l'accélérateur distant est désactivé, jamais la CI. T6-4 / OPS-3 sont clos.
 
 **Remédiation G-8 (2026-08-02) :** `concurrency: cancel-in-progress` sur
-`ci.yml` (par PR/ref), `nightly-integration.yml` (workflow), `corpus-full.yml`
-(par ref) — un seul run actif, pas d’empilement.
+`ci.yml` (par PR/ref) et `nightly-integration.yml` (workflow).
 
 **Remédiation H-1 (2026-08-02) :** oracle G-V-R à deux niveaux structurels —
 `:build` + `:test` (Vitest / chantier C) via

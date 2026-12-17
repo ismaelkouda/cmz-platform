@@ -22,31 +22,19 @@ bun run corpus:requests
 # CI local — structural-only (ADR-0015, sans legacy)
 bun run corpus:ci
 
-# Full verify (chemins legacy — audit B-5)
-bun run legacy:checkout          # ou export SEOS_LEGACY_ROOT=…
+# Valider le format des métadonnées de provenance
 bun run check:legacy-lock
-bun run corpus:full
-
-# Sync pattern → legacy seos/patterns/
-bun run corpus:sync-pattern
 ```
 
-## Variables d'environnement
+## Portée
 
-| Variable                  | Défaut | Rôle                                                                 |
-| ------------------------- | ------ | -------------------------------------------------------------------- |
-| `SEOS_LEGACY_ROOT`        | —      | **Obligatoire** hors `--structural-only` / sync pattern (audit B-1)  |
-| `CORPUS_STRUCTURAL_ONLY`  | —      | Si `1`, équivalent `--structural-only` (ADR-0015 — pas de legacy)    |
-| `CORPUS_ORACLE_ONLY`      | —      | Alias déprécié de `CORPUS_STRUCTURAL_ONLY`                           |
-| `LEGACY_CHECKOUT_TOKEN`   | —      | Token lecture origin/miroir privés pour `legacy:checkout`, en local. |
+La validation examine les fichiers du dépôt et exécute les contrôles Nx
+déclarés. Elle ne télécharge aucune application d’origine. La référence dans
+[`legacy.lock.json`](../../legacy.lock.json) indique la provenance de l’index.
 
-`LEGACY_CHECKOUT_TOKEN` n'est plus remis par la CI depuis L1 (2026-10-10) : le
-miroir de `legacy.lock.json` est public. Le remettre exige une entrée relue dans
-`ALLOWED_SECRET_HANDOVERS` (`tools/check-workflow-privileges.mjs`).
-
-Pin SHA : [`legacy.lock.json`](../../legacy.lock.json) — `bun run check:legacy-lock` /
-`bun run legacy:pin` / `bun run legacy:checkout`
-([ADR-0014](../../docs/adr/0014-figer-le-legacy-via-lock-json.md)).
+Les commandes de maintenance explicites `bun run legacy:pin` et
+`bun run corpus:sync-pattern` utilisent encore `SEOS_LEGACY_ROOT`.
+Elles sont indépendantes de la validation.
 
 ## Fichiers
 

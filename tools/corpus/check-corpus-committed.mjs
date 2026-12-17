@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * OPS-20 — vérifie que `corpus/*.pairs.jsonl` committé sur `main` est
- * fonctionnellement identique à ce que `corpus:full` vient de recalculer
+ * fonctionnellement identique à la version présente
  * dans le working tree, SANS faux positif sur les champs volatils par
  * construction (`oracle_report.ran_at` + tout `*.at` imbriqué — « evidence
  * horodatée », voir `oracle-report.mjs` — ET `verified_at` au niveau
@@ -121,7 +121,7 @@ function main() {
             diffs.push({
                 file: relPath,
                 kind: 'nouveau fichier',
-                detail: 'présent après corpus:full, absent de HEAD',
+                detail: 'présent dans la copie de travail, absent de HEAD',
             });
             continue;
         }
@@ -129,7 +129,7 @@ function main() {
             diffs.push({
                 file: relPath,
                 kind: 'fichier supprimé',
-                detail: 'présent dans HEAD, absent après corpus:full',
+                detail: 'présent dans HEAD, absent de la copie de travail',
             });
             continue;
         }
@@ -168,13 +168,13 @@ function main() {
 
     if (diffs.length === 0) {
         console.log(
-            `OK  corpus/*.pairs.jsonl committé identique (hors horodatage) à la sortie de corpus:full — ${files.length} fichier(s) vérifié(s).`
+            `OK  corpus/*.pairs.jsonl committé identique (hors horodatage) à la copie de travail — ${files.length} fichier(s) vérifié(s).`
         );
         process.exit(0);
     }
 
     console.error(
-        `FAIL  ${diffs.length} divergence(s) fonctionnelle(s) entre corpus/*.pairs.jsonl committé et la sortie réelle de corpus:full :\n`
+        `FAIL  ${diffs.length} divergence(s) fonctionnelle(s) entre corpus/*.pairs.jsonl committé et la copie de travail :\n`
     );
     const byFile = new Map();
     for (const d of diffs) {
@@ -191,9 +191,7 @@ function main() {
         }
     }
     console.error(
-        '\nRégénérer et committer explicitement :\n' +
-            '  bun run corpus:full && git add corpus/ && git commit\n' +
-            'Ne jamais éditer corpus/*.pairs.jsonl à la main sans faire tourner corpus:full ensuite.'
+        'Examiner les écarts avec git diff -- corpus/ avant toute mise à jour.'
     );
     process.exit(1);
 }

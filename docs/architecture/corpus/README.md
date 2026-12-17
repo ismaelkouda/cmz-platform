@@ -65,7 +65,7 @@ Une ligne = un objet JSON validé par [`pair.schema.json`](./pair.schema.json).
 }
 ```
 
-`legacy_ref` est tamponné à chaque émission depuis [`legacy.lock.json`](../../legacy.lock.json)
+`legacy_ref` est tamponné à chaque émission depuis [`legacy.lock.json`](../../../legacy.lock.json)
 (audit B-4 / [ADR-0014](../../adr/0014-figer-le-legacy-via-lock-json.md)).
 
 ### `oracle` vs `oracle_report` (H-5 / T2-7)
@@ -138,33 +138,22 @@ Avant d'écrire `corpus/<module>.pairs.jsonl` (et sous `--verify`),
 
 Échec → **exit 1**, fichier JSONL **non écrit**.
 
-### Modes `--verify` ([ADR-0015](../../adr/0015-mode-structural-only-pas-de-correspondance-legacy.md))
+### Validation du dépôt
 
-| Mode | Flag | Legacy paths | Rôle |
-| ---- | ---- | ------------ | ---- |
-| **Contrat rapide** | `bun run check:corpus-contract` | ignorés | Chaque PR : schéma, identités, pin et chemins Nx, sans rejouer Nx |
-| **Structurel profond** | `--structural-only` (`CORPUS_STRUCTURAL_ONLY=1`) | ignorés | PR modifiant le corpus : `bun run corpus:ci` — oracles Nx seulement |
-| **Complet** | `--verify` seul | `SEOS_LEGACY_ROOT` obligatoire | Job `corpus-full` / `bun run corpus:full` — structure + présence legacy |
+Depuis le 17 décembre 2026, la vérification porte sur le dépôt courant.
+La comparaison avec les fichiers de l’application d’origine est supprimée.
 
-`--structural-only` **n'est pas** une validation de correspondance legacy.
-Alias déprécié : `--oracle-only` / `CORPUS_ORACLE_ONLY`.
+- Chaque PR exécute `bun run check:corpus-contract` pour contrôler le schéma,
+  les identités, la provenance et les chemins Nx.
+- Pour un changement touchant le corpus, `bun run corpus:ci` exécute aussi les
+  contrôles Nx. Les commandes par module avec `--verify` ont la même portée.
+  Le suffixe `:full` d’un module désigne toutes ses chaînes.
+- `bun run check:legacy-lock` contrôle le format des métadonnées dans
+  [`legacy.lock.json`](../../../legacy.lock.json). Le dépôt d’origine et
+  ses identifiants ne sont requis pour aucune de ces vérifications.
 
-## Legacy figé ([ADR-0014](../../adr/0014-figer-le-legacy-via-lock-json.md))
-
-| Artefact | Rôle |
-| -------- | ---- |
-| [`legacy.lock.json`](../../legacy.lock.json) | Pin `{ repo, commit, date }` — source de vérité du SHA |
-| `bun run check:legacy-lock` | Valide le lock ; si `SEOS_LEGACY_ROOT` défini, exige HEAD == pin |
-| `bun run legacy:pin` | Réécrit le lock depuis le HEAD courant de `SEOS_LEGACY_ROOT` |
-| `bun run legacy:checkout` | Clone le pin vers `.legacy-cmz-backoffice/` (CI `corpus-full`) |
-| `bun run corpus:full` | `--verify` sur tous les modules **sans** `--structural-only` |
-| [`.github/workflows/corpus-full.yml`](../../../.github/workflows/corpus-full.yml) | Job `corpus-full` sur changement corpus de `main` ou lancement manuel (audit B-5, ADR-0046) |
-
-```bash
-export SEOS_LEGACY_ROOT=/chemin/vers/cmz-backoffice-frontend
-bun run check:legacy-lock   # doit être vert avant emit-pairs --verify
-# ou : bun run legacy:checkout && export SEOS_LEGACY_ROOT=…/.legacy-cmz-backoffice
-```
+Le résultat concerne la maintenance des modules répertoriés. Les preuves des
+capacités de génération reposent sur des contrats indépendants.
 
 ## Outil
 
@@ -181,8 +170,7 @@ node tools/corpus/emit-pairs.mjs processing --report
 
 ## Règles de qualité (Big Tech bar)
 
-1. **Pas de paire sans legacy path relatif vérifiable** (depuis
-   `cmz-backoffice-frontend`).
+1. Chaque paire indique un chemin relatif pour documenter son origine.
 2. **Pas de paire générique multi-volet** — une entité legacy = une entité Nx
    nommée.
 3. **`n/a` exige `notes` + référence Assumptions Register.**
@@ -208,7 +196,7 @@ bun run corpus:processing          # tranche A — verify (gate audit listes)
 bun run corpus:processing:full     # 7 chaînes (listes + details + tasks/actions + export)
 bun run corpus:processing:export   # chaîne export.list seule
 bun run corpus:report-states       # 8 chaînes (listes + details + export)
-bun run corpus:report-states:full    # idem — verify complet
+bun run corpus:report-states:full    # toutes les chaînes du module
 bun run corpus:report-states:export  # chaîne export.list seule
 bun run corpus:monitoring            # 5 chaînes read-only-view (4 vues + shell)
 bun run corpus:reporting             # 5 chaînes read-only-view (4 vues + shell)

@@ -3,6 +3,11 @@
 - **Statut :** Accepted
 - **Date :** 2026-08-02
 
+> **Mise à jour du 17 décembre 2026.** La décision de supprimer la comparaison
+> avec le dépôt d’origine remplace les dispositions ci-dessous concernant son
+> téléchargement et la vérification de ses fichiers. Voir la
+> [validation actuelle](../architecture/corpus/README.md#validation-du-dépôt).
+
 ## Contexte
 
 Le corpus SEOS (livrable de niveau 3) n'est reproductible que si la source
@@ -76,7 +81,7 @@ Mesure sur le legacy au moment de la décision :
 - Gate local/CI de concordance (`check:legacy-lock`).
 - Prépare B-4 (`legacy_ref` dans les paires) et B-5 (job CI full verify).
 - B-5 livré : workflow
-  [`.github/workflows/corpus-full.yml`](../../.github/workflows/corpus-full.yml)
+  `corpus-full`
   + `bun run legacy:checkout` / `bun run corpus:full`.
 
 ### Négatives / dette acceptée

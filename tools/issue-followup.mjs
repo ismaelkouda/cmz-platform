@@ -46,7 +46,9 @@ const LABEL_SHAPE = /^[a-z0-9][a-z0-9:._-]{0,49}$/;
 // déplaceraient la requête hors de `/repos/…`.
 const REPOSITORY_SHAPE =
     /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.\.?$)[A-Za-z0-9_.-]{1,100}$/;
-const TOKEN_SHAPE = /^[A-Za-z0-9_]{20,255}$/;
+// L'en-tête Bearer reçoit un jeton opaque. Les jetons d'installation
+// peuvent contenir des points et tirets, sans plafond de longueur local.
+const TOKEN_SHAPE = /^(?:[A-Za-z0-9_]{20,}|ghs_[A-Za-z0-9._-]{36,})$/;
 const LOGIN_SHAPE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
 const fail = (message) => {
