@@ -14,12 +14,10 @@
 # OPS-22, généralisé ici après confirmation empirique (CI réelle, run nightly
 # du 2026-08-20) que ce job échoue à l'identique : "NX Cloud: Workspace is
 # unable to be authorized. Exiting run. Invalid Credentials (Nx Cloud ID)".
-# Ce workflow ne déclare aucun NX_CLOUD_ACCESS_TOKEN dans son env (seul
-# ci.yml et corpus-full.yml le font) — la variable est donc systématiquement
-# vide ici, pas seulement en cas d'incident : sans ce fallback, TOUT run
-# nightly échoue, schedule ou dispatch, indépendamment de Dependabot. Même
-# principe qu'OPS-22 : l'indisponibilité d'un accélérateur de cache ne doit
-# jamais faire échouer le pipeline, seulement le ralentir.
+# Le jeton Nx Cloud est remis par étape aux builds autorisés, ici et dans
+# ci.yml. Hors de ces remises, le repli sur le cache local vaut aussi bien
+# pour un run planifié que pour un lancement manuel, indépendamment de
+# Dependabot. Cette règle conserve le comportement d'OPS-22.
 #
 # Mise à jour L1 (2026-10-10) : le constat OPS-23 ci-dessus décrit l'état
 # d'août. Aujourd'hui les quatre builds du job `integration` reçoivent

@@ -3,6 +3,11 @@
 - **Statut :** Accepted
 - **Date :** 2026-09-15
 
+> **Mise à jour du 17 décembre 2026.** La décision de supprimer la comparaison
+> avec le dépôt d’origine remplace les dispositions ci-dessous concernant son
+> téléchargement et la vérification de ses fichiers. Voir la
+> [validation actuelle](../architecture/corpus/README.md#validation-du-dépôt).
+
 ## Contexte
 
 Le corpus SEOS est un index de correspondances et de décisions d'architecture,
@@ -47,11 +52,6 @@ La passe coûteuse `bun run corpus:ci` s'ajoute uniquement si le diff touche :
 Une dépendance modifiée dans `package.json` sans changement de ces scripts ne
 déclenche pas le corpus : la compatibilité Nx/build/test reste l'autorité de
 l'Oracle `nx affected`.
-
-Le workflow `corpus-full`, qui vérifie réellement les chemins legacy, reste
-automatique après fusion d'un changement touchant ses sources de vérité et reste
-lançable manuellement. Il ne tourne plus après chaque push applicatif sur
-`main`.
 
 ## Conséquences
 

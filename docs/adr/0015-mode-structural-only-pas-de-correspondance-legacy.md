@@ -3,6 +3,11 @@
 - **Statut :** Accepted
 - **Date :** 2026-08-02
 
+> **Mise à jour du 17 décembre 2026.** La décision de supprimer la comparaison
+> avec le dépôt d’origine remplace les dispositions ci-dessous concernant son
+> téléchargement et la vérification de ses fichiers. Voir la
+> [validation actuelle](../architecture/corpus/README.md#validation-du-dépôt).
+
 ## Contexte
 
 Le flag historique `--oracle-only` (et `CORPUS_ORACLE_ONLY=1`) active un mode
@@ -56,7 +61,7 @@ un commentaire YAML — insuffisant pour un livrable de niveau 3.
 3. **Alias conservé :** `--oracle-only` et `CORPUS_ORACLE_ONLY=1` restent
    acceptés avec **identique** sémantique (dépréciés dans la doc).
 4. **Correspondance legacy :** uniquement via `--verify` **sans**
-   `--structural-only` (job [`corpus-full`](../../.github/workflows/corpus-full.yml),
+   `--structural-only` (job `corpus-full`,
    `bun run corpus:full`) — exige `SEOS_LEGACY_ROOT` au SHA de
    [`legacy.lock.json`](../../legacy.lock.json) ([ADR-0014](./0014-figer-le-legacy-via-lock-json.md)).
 
@@ -107,4 +112,4 @@ Formulation courte à réutiliser :
 - [A-2026-07-30-11](../seos/Assumptions-Register.md) — CI corpus PR
 - [`tools/corpus/emit-pairs.mjs`](../../tools/corpus/emit-pairs.mjs)
 - [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) — job `corpus`
-- [`.github/workflows/corpus-full.yml`](../../.github/workflows/corpus-full.yml)
+- `corpus-full`

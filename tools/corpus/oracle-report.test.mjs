@@ -88,6 +88,22 @@ describe('oracle-report (H-5 / T2-7)', () => {
         assert.equal(assertOracleReportShape(report).length, 0);
     });
 
+    it('ne produit que structural-only, même avec une ancienne option', () => {
+        for (const options of [{}, { structuralOnly: false }]) {
+            const report = buildOracleReport({
+                ...options,
+                verifiedOracles: new Set(),
+            });
+            assert.equal(report.mode, 'structural-only');
+            assert.equal(report.build.status, 'not_run');
+            // Le schéma des archives reste lisible.
+            assert.deepEqual(
+                assertOracleReportShape({ ...report, mode: 'full' }),
+                []
+            );
+        }
+    });
+
     it('assertOracleReportShape rejette un objet incomplet', () => {
         const errs = assertOracleReportShape({ mode: 'full' });
         assert.ok(errs.length > 0);

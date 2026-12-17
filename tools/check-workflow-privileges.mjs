@@ -151,9 +151,6 @@ export const ALLOWED_SECRET_HANDOVERS = {
             'nx-test': NX_CLOUD,
         },
     },
-    'corpus-full.yml': {
-        'corpus-full': { 'corpus-full': NX_CLOUD },
-    },
     'nightly-integration.yml': {
         integration: {
             'nx-build-development': NX_CLOUD,

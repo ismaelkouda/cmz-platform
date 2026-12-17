@@ -550,7 +550,7 @@ const llmBlock = `| Indicateur                | Valeur                          
 
 const etatBlock = `- **Dernière mise à jour :** ${now} (généré par \`tools/generate-status.mjs\`)
 - **État :** **Phase ${PHASE.active}** — ${PHASE.label} ([ADR-0013](../adr/0013-phases-08-generation-et-09-verification.md)). Socle outillé + Kernel \`shared/\` / \`@cmz/core\` + **${moduleCount}** modules livrés/compilants (**${totalLibPkg}** libs + **${totalAppPkg}** app ; **${fmt(totalTs)}** \`.ts\` hors tests). Voir [\`STATUS.md\`](../../STATUS.md).
-- **Familles IR :** \`workflow-action\` **${workflowClosed}/4**, \`read-only-view\` **${readOnlyClosed}/4**. Corpus **${fmt(corpus.pairs)}** paires. CI \`corpus:ci\` (structural-only) + \`corpus-full\` (main) + Tier 2 nightly.`;
+- **Familles IR :** \`workflow-action\` **${workflowClosed}/4**, \`read-only-view\` **${readOnlyClosed}/4**. Corpus **${fmt(corpus.pairs)}** paires. CI \`corpus:ci\` (structural-only) + Tier 2 nightly.`;
 
 const bundleBlock = [
     `- **Bundle initial (production, raw)** : **${bundle.initial_raw_kb} kB** — source [\`bundle-metrics.json\`](../../apps/backoffice-angular/bundle-metrics.json) (mesuré ${bundle.measured_at} via \`bun run bundle:record\` après build).`,
